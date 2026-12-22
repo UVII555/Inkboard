@@ -8,6 +8,12 @@ Open `index.html` in Chrome or Edge. Choose **Import / Restore** to open a PDF o
 
 Use the pen style menu for standard pen, marker, brush, fountain pen and pencil. Highlight, draw shapes, add text and manage pages with the toolbar.
 
+## Study workspace
+
+Open **Study workspace** to organize boards by subject, bookmark pages, search board names and typed notes, review flashcards, run a focus timer and view your study dashboard.
+
+Flashcards and study activity are saved in browser storage. JSON backups include the current board's study data. Search does not recognize handwriting or text inside imported PDF images.
+
 ## Save and export
 
 Inkboard automatically stores boards in the browser's IndexedDB for the current browser profile and file location. Browser storage can be cleared, so export JSON backups regularly.
