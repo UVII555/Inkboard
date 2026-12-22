@@ -93,6 +93,7 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 .flipCard small{color:var(--ac);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
 .flipCard strong{font-size:20px;overflow-wrap:anywhere}
 .studyRow details summary{cursor:pointer}.studyRow details input{max-width:140px}
+.subjectGroup{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}.subjectGroup>summary{cursor:pointer;font-weight:700;color:var(--ac)}
 </style></head><body>
 <header id="bar"><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="11" fill="#3157d5"/><path d="M11 15h20M11 22h15M11 29h11M11 36h14" fill="none" stroke="#b9ccff" stroke-width="2.5" stroke-linecap="round"/><path d="M23 31l2-8L36 12l5 5-11 12z" fill="#fff" stroke="#203e9d" stroke-width="1.7" stroke-linejoin="round"/><path d="M25 23l5 6M34 14l5 5" stroke="#3157d5" stroke-width="1.7"/><path d="M23 31l2-5 3 4z" fill="#fff"/></svg><span>Inkboard</span></div></header>
 <div id="status" role="status" aria-live="polite">Opening saved notes…</div>
@@ -102,7 +103,7 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
  <div id="swatches" aria-label="Ink colors"></div>
  <canvas id="preview" width="168" height="56" aria-label="Pen stroke preview"></canvas>
  <div id="pageControls"><button id="prevPage" title="Previous page" aria-label="Previous page">‹</button><span id="pageLabel"></span><button id="nextPage" title="Next page" aria-label="Next page">›</button></div>
- <button id="studyButton">Study workspace</button><button id="bookmarkPage" aria-pressed="false">☆ Bookmark</button><button id="studyClock">Focus timer</button><button id="focusMode" aria-pressed="false">Focus</button><button id="helpButton">Shortcuts</button>
+ <button id="studyButton">Study workspace</button><button id="quickCards">Flashcards</button><button id="bookmarkPage" aria-pressed="false">☆ Bookmark</button><button id="studyClock">Focus timer</button><button id="focusMode" aria-pressed="false">Focus</button><button id="helpButton">Shortcuts</button>
 </div>
 <main><aside id="side"></aside><div id="stage"><canvas id="base"></canvas><canvas id="live"></canvas><div id="msg"></div></div></main>
 <input type="file" id="file" accept="image/*,application/pdf,.json,.ppt,.pptx" hidden>
@@ -655,7 +656,7 @@ async function renderLibrary(body){
   const groups=new Map();
   for(const r of records){const subject=studyState.subjects[r.boardId]||'Unsorted';if(!groups.has(subject))groups.set(subject,[]);groups.get(subject).push(r)}
   for(const [subject,rows] of groups){
-   list.append(studyNode('h4',subject));
+   const group=studyNode('details',undefined,'subjectGroup');group.open=true;group.append(studyNode('summary',subject+' · '+rows.length+' '+(rows.length===1?'board':'boards')));list.append(group);
    for(const r of rows){
     const row=studyRow(r.sourceName,r.pages.length+' pages'+(r.boardId===boardId?' · Open now':''),[
      studyButton(r.boardId===boardId?'Return':'Open',()=>studyOpen(r.boardId,r.cur||0))
@@ -663,7 +664,7 @@ async function renderLibrary(body){
     const details=studyNode('details'),summary=studyNode('summary','Move subject');details.append(summary);
     const input=studyNode('input');input.value=subject;input.setAttribute('aria-label','Subject for '+r.sourceName);
     details.append(input,studyButton('Save subject',async()=>{studyState.subjects[r.boardId]=input.value.trim()||'Unsorted';await studyWrite();studyRender()}));
-    row.append(details);list.append(row)
+    row.append(details);group.append(row)
    }
   }
  }catch(e){list.append(studyNode('p','Could not load boards.'))}
@@ -727,7 +728,7 @@ function renderStudySearch(body){
  };
  input.dispatchEvent(new Event('input'));
 }
-let reviewCardId=null,reviewRevealed=false,cardMode='review',cardScope='current';
+let reviewCardId=null,reviewRevealed=false,cardMode='review',cardScope='current',demoVisible=false,demoFlipped=false;
 function renderCards(body){
  studyIntro(body,'Flashcards help you recall answers','Write a question on the front and its answer on the back. During review, guess first, then flip the card.');
  const actions=studyNode('div',undefined,'studyActions');
@@ -765,8 +766,14 @@ function renderCards(body){
  const due=cards.filter(c=>c.due<=Date.now()),card=due.find(c=>c.id===reviewCardId)||due[0];
  body.append(studyNode('p',due.length+' cards ready to review'));
  if(!card){
-  body.append(studyNode('p',cards.length?'You are caught up. Come back when your next cards are due.':'Make your first card to start practicing.'),
-   studyButton('Make a card',()=>{cardMode='create';studyRender()}));return
+  body.append(studyNode('p',cards.length?'You are caught up. Come back when your next cards are due.':'No saved cards on this board yet. Make one or try the demo.'));
+  body.append(studyButton('Make a card',()=>{cardMode='create';studyRender()}),
+   studyButton(demoVisible?'Hide demo':'Try a demo card',()=>{demoVisible=!demoVisible;demoFlipped=false;studyRender()}));
+  if(demoVisible){
+   const demo=studyNode('div',undefined,'studyCard flipCard');
+   demo.append(studyNode('small',demoFlipped?'Demo answer':'Demo question'),studyNode('strong',demoFlipped?'A collection of elements accessed by index.':'What is an array?'));
+   body.append(demo,studyButton(demoFlipped?'Show question':'Flip to answer',()=>{demoFlipped=!demoFlipped;studyRender()}));
+  }return
  }
  if(reviewCardId!==card.id){reviewCardId=card.id;reviewRevealed=false}
  const face=studyNode('div',undefined,'studyCard flipCard');
@@ -831,6 +838,7 @@ async function renderDashboard(body){
  if(!studyState.sessions.length)body.append(studyNode('p','Finish a focus session to log study time.'));
 }
 $('studyButton').onclick=()=>studyOpenPanel();
+$('quickCards').onclick=()=>{cardMode='review';reviewRevealed=false;studyOpenPanel('Flashcards')};
 $('bookmarkPage').onclick=toggleBookmark;
 $('studyClock').onclick=()=>studyOpenPanel('Focus timer');
 setInterval(studyTick,1000);
