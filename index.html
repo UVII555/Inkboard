@@ -604,6 +604,36 @@ async function studyNewBoard(name,subject){
  folderBinding=null;undos=[];redos=[];sel=[];go(0);folderMessage('Choose a folder to back up this board');save();studyClose();
 }
 
+
+async function studyDeleteBoard(id,name){
+ if(!confirm('Delete "'+name+'" from Inkboard? Its pages, bookmarks, flashcards and study sessions will be removed. Exported files in your folders will stay.'))return;
+ if(!canSave)throw new Error('Browser storage is unavailable');
+ const records=await studyLibrary();
+ await persist();clearTimeout(timer);
+ const wasCurrent=id===boardId;
+ if(wasCurrent){
+  const next=records.find(r=>r.boardId!==id);
+  folderBinding=null;undos=[];redos=[];sel=[];
+  if(next){pages=next.pages;cur=Math.min(next.cur||0,pages.length-1);sourceName=next.sourceName;boardId=next.boardId}
+  else{pages=[blank()];cur=0;sourceName='Untitled';boardId=studyUid()}
+  go(cur);
+ }
+ delete studyState.subjects[id];
+ for(const key of ['bookmarks','cards','sessions'])studyState[key]=studyState[key].filter(x=>x.board!==id);
+ if(studyState.clock?.board===id){studyState.clock=null;studyTick()}
+ await new Promise((resolve,reject)=>{
+  const tx=db.transaction('s','readwrite'),store=tx.objectStore('s');
+  store.delete('board:'+id);store.delete('folder:'+id);store.put(studyState,'study:meta');
+  if(wasCurrent){
+   const data={pages,cur,sourceName,boardId,updated:Date.now()};
+   store.put(data,'doc');store.put(data,'board:'+boardId);
+  }
+  tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||new Error('Delete failed'));
+ });
+ if(wasCurrent){loadFolder();updateBookmarkButton()}
+ studyRender();say('Board removed from Inkboard');
+}
+
 function studyClose(){if(studyDialog){studyDialog.close();studyDialog.remove();studyDialog=null}}
 function studyOpenPanel(tab='Library'){
  if(studyDialog){studyTab=tab;studyRender();return}
@@ -664,7 +694,7 @@ async function renderLibrary(body){
     const details=studyNode('details'),summary=studyNode('summary','Move subject');details.append(summary);
     const input=studyNode('input');input.value=subject;input.setAttribute('aria-label','Subject for '+r.sourceName);
     details.append(input,studyButton('Save subject',async()=>{studyState.subjects[r.boardId]=input.value.trim()||'Unsorted';await studyWrite();studyRender()}));
-    row.append(details);group.append(row)
+    row.append(details,studyButton('Delete',()=>studyDeleteBoard(r.boardId,r.sourceName)));group.append(row)
    }
   }
  }catch(e){list.append(studyNode('p','Could not load boards.'))}
