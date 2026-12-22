@@ -29,6 +29,10 @@ open build/Inkboard.app
 
 The launcher opens the bundled board in Chrome, or the default browser if Chrome is unavailable. Its bundled file location differs from a separately opened HTML file. Export a JSON backup before switching and restore it in the new location.
 
+## Disclaimer
+
+Inkboard is provided “as is”, without warranties of any kind. To the extent permitted by applicable law, the authors and copyright holders are not liable for claims, damages or other liability arising from use of the software, including errors or loss of data. Keep independent backups of important notes. See the [MIT License](LICENSE) for the full terms.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
