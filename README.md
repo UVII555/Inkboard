@@ -1,0 +1,38 @@
+# Inkboard
+
+A browser based whiteboard for handwritten notes, PDF annotation and study sessions.
+
+## Run locally
+
+Open `index.html` in Chrome or Edge. Choose **Import / Restore** to open a PDF or an Inkboard JSON backup.
+
+Use the pen style menu for standard pen, marker, brush, fountain pen and pencil. Highlight, draw shapes, add text and manage pages with the toolbar.
+
+## Save and export
+
+Inkboard automatically stores boards in the browser's IndexedDB for the current browser profile and file location. Browser storage can be cleared, so export JSON backups regularly.
+
+In a browser that supports folder access, click **Choose folder** and select the folder containing your PDF. Inkboard writes an editable JSON backup there while permission is available. Click **Export to folder** to write the annotated PDF. Use **Reconnect folder** if permission is required again.
+
+Alternatively, use **Export** to download a PDF, PNG, JPG or JSON backup. PDF export includes all pages. PNG and JPG export the current page.
+
+Folder access depends on browser support and permission. A PDF import currently loads PDF.js from a CDN and requires internet access. PDF export runs locally.
+
+## macOS launcher
+
+From the repository directory, run:
+
+```sh
+sh scripts/build-macos-app.sh
+open build/Inkboard.app
+```
+
+The launcher opens the bundled board in Chrome, or the default browser if Chrome is unavailable. Its bundled file location differs from a separately opened HTML file. Export a JSON backup before switching and restore it in the new location.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+## Author and maintainer
+
+[UVII555](https://github.com/UVII555) maintains Inkboard.
