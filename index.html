@@ -110,18 +110,36 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 .folderOpen{display:flex;flex-direction:column;align-items:flex-start;gap:5px;width:100%;border:0;text-align:left;background:none}
 .libraryDelete{color:#c33;border-color:var(--line);margin-top:6px;width:100%}
 .libraryDelete:hover{border-color:#c33;color:#c33}
+.zoomTools{display:flex;align-items:center;gap:3px}.zoomTools button{min-width:32px;padding:4px 7px}
+#lecturePanel{width:35%;min-width:280px;max-width:55%;padding:12px;background:var(--ui);border-left:1px solid var(--line);overflow:auto}
+#lecturePanel[hidden]{display:none}#lecturePanel h3{margin:0 0 8px}
+#lectureForm{display:flex;gap:5px;flex-wrap:wrap}#lectureUrl{flex:1;min-width:120px;padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--ui);color:var(--fg)}
+#lectureFrame{width:100%;aspect-ratio:16/9;border:0;margin-top:10px;background:#151515;border-radius:8px}
+#lectureNotice{font-size:12px;opacity:.8}#lectureExternal{color:var(--ac)}
+#inkTextDialog{width:min(700px,94vw);max-width:94vw}#inkTextDialog .inkPad{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:white;touch-action:none;cursor:crosshair}
+#inkTextDialog .inkResult{position:static;width:100%;min-height:65px;margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--ui);color:var(--fg)}
+@media(max-width:760px){main{position:relative}#lecturePanel{position:absolute;right:0;top:0;bottom:0;width:85%;max-width:85%;z-index:4;box-shadow:var(--shadow)}}
 </style></head><body>
 <header id="bar"><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="11" fill="#3157d5"/><path d="M11 15h20M11 22h15M11 29h11M11 36h14" fill="none" stroke="#b9ccff" stroke-width="2.5" stroke-linecap="round"/><path d="M23 31l2-8L36 12l5 5-11 12z" fill="#fff" stroke="#203e9d" stroke-width="1.7" stroke-linejoin="round"/><path d="M25 23l5 6M34 14l5 5" stroke="#3157d5" stroke-width="1.7"/><path d="M23 31l2-5 3 4z" fill="#fff"/></svg><span>Inkboard</span></div></header>
 <div id="status" role="status" aria-live="polite">Opening saved notes…</div>
 <div id="folderStatus" role="status" style="padding:5px 12px;background:var(--ui);border-bottom:1px solid var(--line)">Folder backup off · Choose your PDF folder to enable it</div>
 
 <div id="quickbar" aria-label="Quick controls">
+ <div class="zoomTools" aria-label="Page zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomFit" title="Fit page">Fit</button><button id="zoomIn" aria-label="Zoom in">+</button></div>
+ <button id="inkTextButton">Ink to text</button><button id="lectureToggle" aria-pressed="false">Lecture view</button>
  <div id="swatches" aria-label="Ink colors"></div>
  <canvas id="preview" width="168" height="56" aria-label="Pen stroke preview"></canvas>
  <div id="pageControls"><button id="prevPage" title="Previous page" aria-label="Previous page">‹</button><span id="pageLabel"></span><input id="jumpPage" type="number" min="1" aria-label="Jump to page" title="Enter a page number and press Enter" placeholder="Page"><button id="nextPage" title="Next page" aria-label="Next page">›</button></div>
  <button id="studyButton">Study workspace</button><button id="libraryButton">Library</button><button id="quickCards">Flashcards</button><button id="bookmarkPage" aria-pressed="false">☆ Bookmark</button><button id="studyClock">Focus timer</button><button id="focusMode" aria-pressed="false">Focus</button><button id="helpButton">Shortcuts</button>
 </div>
-<main><aside id="side"></aside><div id="stage"><canvas id="base"></canvas><canvas id="live"></canvas><div id="msg"></div></div></main>
+<main><aside id="side"></aside><div id="stage"><canvas id="base"></canvas><canvas id="live"></canvas><div id="msg"></div></div><section id="lecturePanel" hidden>
+ <h3>YouTube lecture</h3>
+ <form id="lectureForm"><input id="lectureUrl" type="url" required placeholder="Paste YouTube link" aria-label="YouTube video link"><button type="submit">Load</button></form>
+ <iframe id="lectureFrame" title="YouTube lecture player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+ <p id="lectureNotice">Paste a video link to watch beside your PDF.</p>
+ <a id="lectureExternal" target="_blank" rel="noopener noreferrer" hidden>Open in YouTube</a>
+ <button id="lectureClose">Close lecture</button>
+ </section></main>
 <input type="file" id="file" accept="image/*,application/pdf,.json,.ppt,.pptx" hidden>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -312,7 +330,7 @@ function item(c,it){
    c.lineWidth=width(q);c.beginPath();c.moveTo(a[0],a[1]);c.quadraticCurveTo(q[0],q[1],m[0],m[1]);c.stroke();a=m}}
  c.restore()}
 function setup(c){const d=devicePixelRatio;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,base.width,base.height);c.setTransform(d*view.z,0,0,d*view.z,d*view.x,d*view.y)}
-function draw(){setup(bx);paper(bx,P().bg);
+function draw(){if($('zoomFit'))$('zoomFit').textContent=Math.round(view.z*100)+'%';setup(bx);paper(bx,P().bg);
  if(P().pdf){const surface=screenPdf(P().pdf);if(surface)bx.drawImage(surface,0,0,W,H)}
  P().items.forEach(i=>item(bx,i));over()}
 function over(){setup(lx);if(act&&act.it)item(lx,act.it);lx.strokeStyle='#2f55d4';lx.lineWidth=1.5/view.z;lx.setLineDash([6,4]);
@@ -366,7 +384,7 @@ live.onpointerdown=e=>{if(e.button>1)return;e.preventDefault();live.setPointerCa
  if(tool==='text'){write(p);return}
  if(tool==='erase'){mark();act={erase:1};erase(p);return}
  if(tool==='select'){if(sel.some(i=>inside(box(i),p[0],p[1]))){mark();act={move:p}}else{const h=[...P().items].reverse().find(i=>!i.lock&&touches(i,p[0],p[1]));sel=h?[h]:[];if(h){mark();act={move:p}}else act={from:p,rect:[p[0],p[1],0,0]}}over();return}
- act={from:p,it:{pts:[p],c:color,w:size,hi:tool==='hi',style:tool==='pen'&&penStyle!=='pen'?penStyle:undefined,pr:press&&tool==='pen'&&e.pointerType==='pen',s:!['pen','hi'].includes(tool)}};over()};
+ act={from:p,it:{pts:[p],c:color,w:size,hi:tool==='hi',style:tool==='pen'&&penStyle!=='pen'?penStyle:undefined,pr:press&&tool==='pen'&&e.pointerType==='pen',s:!['pen','hi','smart'].includes(tool)}};over()};
 live.onpointermove=e=>{if(!act)return;const p=pos(e);
  if(act.pan){view.x=e.clientX-act.pan[0];view.y=e.clientY-act.pan[1];draw();return}
  if(act.erase){erase(p);return}
@@ -378,7 +396,7 @@ live.onpointermove=e=>{if(!act)return;const p=pos(e);
   act.it.pts.push([l[0]+(q[0]-l[0])*k,l[1]+(q[1]-l[1])*k,l[2]+(q[2]-l[2])*.3])}
  over()};
 live.onpointerup=live.onpointercancel=()=>{if(!act)return;const a=act;act=null;
- if(a.it){mark();P().items.push(a.it)}
+ if(a.it){if(tool==='smart')a.it=cleanShape(a.it);mark();P().items.push(a.it)}
  if(a.rect){const[x,y,w,h]=a.rect,r=[Math.min(x,x+w),Math.min(y,y+h),Math.max(x,x+w),Math.max(y,y+h)];sel=P().items.filter(i=>{const b=box(i);return!i.lock&&b[0]<r[2]&&b[2]>r[0]&&b[1]<r[3]&&b[3]>r[1]})}
  done()};
 function erase(p){const n=P().items.filter(i=>i.lock||!touches(i,p[0],p[1]));if(n.length<P().items.length){P().items=n;draw()}}
@@ -587,11 +605,12 @@ async function openBoards(){
 }
 
 // ---------- toolbar ----------
-const bar=$('bar'),tools={pen:'Pen',hi:'Highlight',erase:'Eraser',line:'Line',arrow:'Arrow',rect:'Box',oval:'Oval',text:'Text',select:'Select',hand:'Hand'},btn={};
+const bar=$('bar'),tools={pen:'Pen',smart:'Smart shape',hi:'Highlight',erase:'Eraser',line:'Line',arrow:'Arrow',rect:'Box',oval:'Oval',text:'Text',select:'Select',hand:'Hand'},btn={};
 function pick(t){tool=t;for(const k in btn)btn[k].classList.toggle('on',k===t);if(t!=='select'){sel=[];over()}live.style.cursor=t==='hand'?'grab':'crosshair'}
 function add(label,fn,title=''){const b=document.createElement('button');b.textContent=label;b.title=title;b.onclick=()=>{fn();b.blur()};bar.append(b);return b}
 function ctl(html,fn){const s=document.createElement('span');s.innerHTML=html;s.firstChild.oninput=e=>fn(e.target);bar.append(s)}
 const icons={
+ smart:'<path d="M3 19L11 5l8 14z M18 3v5 M15.5 5.5h5"/>',
  pen:'<path d="M4 20l2-7L16 3l5 5-10 10z M6 13l5 5 M14 5l5 5"/>',
  hi:'<path d="M4 17l9-13 6 4-9 13z M4 17l-1 5 7-1 M12 6l6 4 M13 22h9"/>',
  erase:'<path d="M3 15l11-12 8 7-11 12H9z M8 10l8 7 M11 22h11"/>',
@@ -1220,6 +1239,163 @@ function scheduleLegacyMigration(){
   }catch(e){migratedBoards.delete(id);setSaveStatus('Optimization paused · Your original board is still saved')}finally{migrationActive.delete(id);if(boardId===id)queueFolderBackup()}
  });
 }
+
+
+// ---------- optional shape cleanup ----------
+function simplifyInk(points,epsilon){
+ if(points.length<3)return points;
+ const a=points[0],b=points.at(-1),dx=b[0]-a[0],dy=b[1]-a[1],den=dx*dx+dy*dy;
+ let max=0,index=0;
+ for(let i=1;i<points.length-1;i++){
+  const p=points[i],t=den?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/den)):0;
+  const d=Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+  if(d>max){max=d;index=i}
+ }
+ if(max<=epsilon)return [a,b];
+ return [...simplifyInk(points.slice(0,index+1),epsilon).slice(0,-1),...simplifyInk(points.slice(index),epsilon)]
+}
+function cleanShape(it){
+ const p=it.pts;if(p.length<5)return it;
+ const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]),l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys);
+ const w=r-l,h=b-t,diag=Math.hypot(w,h);if(diag<25)return it;
+ const first=p[0],last=p.at(-1),closed=Math.hypot(first[0]-last[0],first[1]-last[1])<Math.max(15,diag*.2);
+ let pts;
+ if(closed&&w>12&&h>12){
+  const simplified=simplifyInk([...p.slice(0,-1),p[0]],diag*.065);
+  const vertices=simplified.slice(0,-1);
+  const corners=[[l,t],[r,t],[r,b],[l,b]];
+  const nearCorners=corners.every(c=>vertices.some(q=>Math.hypot(q[0]-c[0],q[1]-c[1])<diag*.2));
+  if((vertices.length===4||vertices.length===5)&&nearCorners)pts=shape('rect',[l,t],[r,b]);
+  else if(vertices.length===3)pts=[...vertices,vertices[0]].map(q=>[q[0],q[1],.5]);
+  else{
+   const cx=(l+r)/2,cy=(t+b)/2;
+   const error=p.reduce((sum,q)=>sum+Math.abs(Math.hypot((q[0]-cx)/(w/2),(q[1]-cy)/(h/2))-1),0)/p.length;
+   if(error<.19){
+    if(Math.min(w,h)/Math.max(w,h)>.8){
+     const radius=(w+h)/4;pts=shape('oval',[cx-radius,cy-radius],[cx+radius,cy+radius]);
+    }else pts=shape('oval',[l,t],[r,b]);
+   }
+  }
+ }else{
+  const len=Math.hypot(last[0]-first[0],last[1]-first[1]);
+  const simple=simplifyInk(p,Math.max(3,len*.055));
+  if(len>20&&simple.length===2)pts=[[first[0],first[1],.5],[last[0],last[1],.5]];
+ }
+ return pts?{...it,pts,s:true,style:undefined,pr:false}:it
+}
+
+// ---------- handwriting recognition ----------
+async function inkWorkerMain(){
+ let engine;
+ self.onmessage=async e=>{
+  try{
+   if(!engine){
+    const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.web.js');
+    env.allowLocalModels=false;
+    if(env.backends.onnx.wasm)env.backends.onnx.wasm.numThreads=1;
+    engine=await pipeline('image-to-text','Xenova/trocr-small-handwritten',{
+     dtype:'q8',device:'wasm',progress_callback:p=>{if(p.status==='progress')self.postMessage({progress:Math.round(p.progress||0)})}
+    });
+   }
+   self.postMessage({status:'Recognizing…'});
+   const result=await engine(e.data.image,{max_new_tokens:128});
+   self.postMessage({text:result[0]?.generated_text||''});
+  }catch(err){self.postMessage({error:err.message||String(err)})}
+ };
+}
+let inkWorker=null,inkWorkerUrl=null;
+function recognizeInk(image,onProgress){
+ return new Promise((resolve,reject)=>{
+  try{
+   if(!inkWorker){
+    inkWorkerUrl=URL.createObjectURL(new Blob(['('+inkWorkerMain.toString()+')()'],{type:'text/javascript'}));
+    inkWorker=new Worker(inkWorkerUrl,{type:'module'});
+   }
+   inkWorker.onmessage=e=>{
+    if(e.data.error){reject(new Error(e.data.error));inkWorker.terminate();inkWorker=null;URL.revokeObjectURL(inkWorkerUrl)}
+    else if('text' in e.data)resolve(e.data.text);
+    else onProgress(e.data.status||('Downloading model · '+e.data.progress+'%'))
+   };
+   inkWorker.onerror=()=>{reject(new Error('Recognition worker could not start'));inkWorker?.terminate();inkWorker=null};
+   inkWorker.postMessage({image})
+  }catch(e){reject(e)}
+ })
+}
+function openInkText(){
+ const chosen=sel.filter(i=>i.pts&&!i.lock);
+ const d=document.createElement('dialog');d.id='inkTextDialog';
+ const title=document.createElement('h2');title.textContent='Handwriting to text';
+ const note=document.createElement('p');note.textContent='Write one short English line here, or select ink on the board first. Recognition may need corrections.';
+ const pad=document.createElement('canvas');pad.width=900;pad.height=220;pad.className='inkPad';
+ const c=pad.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,pad.width,pad.height);
+ let drawing=false,hasInk=false;
+ const xy=e=>{const r=pad.getBoundingClientRect();return [(e.clientX-r.left)*pad.width/r.width,(e.clientY-r.top)*pad.height/r.height]};
+ let bounds=null;
+ if(chosen.length){
+  const boxes=chosen.map(box),l=Math.min(...boxes.map(b=>b[0])),t=Math.min(...boxes.map(b=>b[1])),r=Math.max(...boxes.map(b=>b[2])),b=Math.max(...boxes.map(b=>b[3]));
+  bounds=[l,t,r,b];const scale=Math.min((pad.width-40)/Math.max(1,r-l),(pad.height-40)/Math.max(1,b-t));
+  c.save();c.translate((pad.width-(r-l)*scale)/2-l*scale,(pad.height-(b-t)*scale)/2-t*scale);c.scale(scale,scale);
+  for(const i of chosen)item(c,{...i,c:'#111',hi:false});c.restore();hasInk=true
+ }
+ pad.onpointerdown=e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);drawing=true;hasInk=true;
+  const [x,y]=xy(e);c.beginPath();c.moveTo(x,y);c.lineCap=c.lineJoin='round';c.strokeStyle='#111';c.lineWidth=4;c.lineTo(x+.1,y+.1);c.stroke()
+ };
+ pad.onpointermove=e=>{if(!drawing)return;const [x,y]=xy(e);c.lineTo(x,y);c.stroke()};
+ pad.onpointerup=pad.onpointercancel=()=>drawing=false;
+ const actions=document.createElement('div');actions.className='studyActions';
+ const clear=studyButton('Clear pad',()=>{c.fillStyle='#fff';c.fillRect(0,0,pad.width,pad.height);hasInk=false});
+ const run=studyButton('Recognize writing',async()=>{
+  if(!hasInk){message.textContent='Write a line first.';return}
+  run.disabled=true;clear.disabled=true;pad.style.pointerEvents='none';
+  message.textContent='Loading handwriting model. First use needs internet.';
+  try{result.value=await recognizeInk(pad.toDataURL('image/png'),s=>message.textContent=s);message.textContent='Review and edit the text before inserting.'}
+  catch(e){message.textContent='Recognition failed. Check internet and browser support. '+e.message}
+  finally{run.disabled=false;clear.disabled=false;pad.style.pointerEvents=''}
+ });
+ actions.append(clear,run);
+ const result=document.createElement('textarea');result.className='inkResult';result.placeholder='Recognized text appears here';
+ const message=document.createElement('p');message.setAttribute('role','status');
+ const replace=document.createElement('input');replace.type='checkbox';
+ const replaceLabel=document.createElement('label');replaceLabel.append(replace,document.createTextNode(' Replace selected ink'));
+ replaceLabel.hidden=!chosen.length;
+ const insert=studyButton('Insert text on board',()=>{
+  if(!result.value.trim())return;
+  mark();if(replace.checked&&chosen.length)P().items=P().items.filter(i=>!chosen.includes(i));
+  P().items.push({t:'text',x:bounds?bounds[0]:W/3,y:bounds?bounds[1]:H/3,s:result.value.trim(),c:color,f:24});
+  sel=[];d.close();d.remove();done()
+ });
+ const close=studyButton('Close',()=>{d.close();d.remove()});
+ d.append(title,note,pad,actions,message,result,replaceLabel,insert,close);d.onclose=()=>d.remove();document.body.append(d);d.showModal()
+}
+
+// ---------- lecture panel ----------
+function youtubeId(value){
+ try{
+  const url=new URL(value);if(!['https:','http:'].includes(url.protocol))return null;
+  const host=url.hostname.toLowerCase(),parts=url.pathname.split('/').filter(Boolean);
+  let id=null;
+  if(host==='youtu.be')id=parts[0];
+  else if(['youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com'].includes(host))
+   id=parts[0]==='watch'?url.searchParams.get('v'):['shorts','embed','live'].includes(parts[0])?parts[1]:null;
+  return /^[A-Za-z0-9_-]{11}$/.test(id||'')?id:null
+ }catch(e){return null}
+}
+function toggleLecture(){
+ const panel=$('lecturePanel');panel.hidden=!panel.hidden;
+ $('lectureToggle').setAttribute('aria-pressed',String(!panel.hidden));
+ if(panel.hidden)$('lectureFrame').removeAttribute('src');
+}
+$('lectureToggle').onclick=toggleLecture;
+$('lectureClose').onclick=()=>{if(!$('lecturePanel').hidden)toggleLecture()};
+$('lectureForm').onsubmit=e=>{
+ e.preventDefault();const id=youtubeId($('lectureUrl').value.trim());
+ if(!id){$('lectureNotice').textContent='Enter a valid YouTube video link.';return}
+ $('lectureFrame').src='https://www.youtube-nocookie.com/embed/'+id;
+ $('lectureExternal').href='https://www.youtube.com/watch?v='+id;
+ $('lectureExternal').hidden=false;$('lectureNotice').textContent='If playback is blocked, open the video in YouTube.';
+};
+$('inkTextButton').onclick=openInkText;
+$('zoomOut').onclick=()=>zoom(.83);$('zoomIn').onclick=()=>zoom(1.2);$('zoomFit').onclick=fit;
 
 new ResizeObserver(()=>{for(const c of[base,live]){c.width=c.clientWidth*devicePixelRatio;c.height=c.clientHeight*devicePixelRatio}fit()}).observe($('stage'));
 pick('pen');thumbs();

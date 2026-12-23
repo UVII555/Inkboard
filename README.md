@@ -8,6 +8,13 @@ Open `index.html` in Chrome or Edge. Choose **Import / Restore** to open a PDF o
 
 Use the pen style menu for standard pen, marker, brush, fountain pen and pencil. Highlight, draw shapes, add text and manage pages with the toolbar.
 
+## Drawing and lectures
+
+- **Smart shape** cleans up roughly drawn circles, ovals, rectangles, triangles and straight lines when you lift the pen.
+- **Ink to text** opens a writing pad. You can also select ink on the board first. Recognize one short English line, edit the result, then insert it as text. Recognition is optional and downloads the [TrOCR model](https://huggingface.co/Xenova/trocr-small-handwritten) on first use. Accuracy varies.
+- **Lecture view** opens a YouTube player beside the board. Paste a video link. If embedded playback is blocked, use Open in YouTube.
+- The quick toolbar includes zoom out, fit and zoom in.
+
 ## Study workspace
 
 Open **Library** to create folders and subfolders, browse notebooks, move them between folders, or import a PDF directly into the current folder. Use Study workspace for bookmarks, search, flashcards, the focus timer and dashboard.
