@@ -3,7 +3,10 @@
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 from urllib.parse import urlsplit, parse_qs
+import base64
 import json
+from pathlib import Path
+import subprocess
 import re
 import time
 
@@ -35,6 +38,33 @@ last_request = time.monotonic()
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        global last_request
+        last_request = time.monotonic()
+        if urlsplit(self.path).path != '/recognize':
+            self.send_error(404)
+            return
+        try:
+            size = int(self.headers.get('Content-Length', '0'))
+            if not 0 < size <= 4000000:
+                raise ValueError('Invalid image size')
+            encoded = self.rfile.read(size).decode('ascii')
+            if not encoded.startswith('data:image/png;base64,'):
+                raise ValueError('Expected PNG')
+            image = base64.b64decode(encoded.split(',', 1)[1], validate=True)
+            executable = Path(__file__).resolve().parent / 'inkboard-recognize'
+            result = subprocess.run([str(executable)], input=image, capture_output=True, timeout=120, check=True)
+            body, status = result.stdout, 200
+        except (ValueError, OSError, subprocess.SubprocessError):
+            body, status = b'{"error":"Native recognition unavailable"}', 503
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.end_headers()
+        self.wfile.write(body)
+
+
     def do_GET(self):
         global last_request
         last_request = time.monotonic()
@@ -69,7 +99,7 @@ class Server(ThreadingMixIn, HTTPServer):
 
 if __name__ == '__main__':
     try:
-        server = Server(('127.0.0.1', 48731), Handler)
+        server = Server(('127.0.0.1', 48732), Handler)
     except OSError:
         raise SystemExit(0)
     server.timeout = 60

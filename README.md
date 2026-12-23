@@ -11,8 +11,8 @@ Use the pen style menu for standard pen, marker, brush, fountain pen and pencil.
 ## Drawing and lectures
 
 - **Smart shape** cleans up roughly drawn circles, ovals, rectangles, triangles and straight lines when you lift the pen.
-- **Ink to text** opens a writing pad. You can also select ink on the board first. Write clear English lines with space between them, edit the recognized result, then insert it as text. Avoid doodles. The model can misread handwriting. Recognition is optional and downloads the [TrOCR model](https://huggingface.co/Xenova/trocr-small-handwritten) on first use. Accuracy varies.
-- **Lecture view** opens a YouTube player on the left. Paste a video link to play it in the panel. The macOS launcher starts a local player on port 48731 using Python 3. Videos that disallow embedding may still require Open in YouTube.
+- **Ink to text** opens a writing pad. You can also select ink on the board first. Write clear English lines with space between them, edit the recognized result, then insert it as text. Avoid doodles. The model can misread handwriting. The macOS app first tries Apple Vision locally. The first recognition may take a minute. If unavailable, the fallback downloads the [TrOCR model](https://huggingface.co/Xenova/trocr-small-handwritten) on first use. Accuracy varies.
+- **Lecture view** opens a YouTube player on the left. Paste a video link to play it in the panel. Use + and − to adjust the panel width. The macOS launcher starts a local player on port 48732 using Python 3. Videos that disallow embedding may still require Open in YouTube.
 - The quick toolbar includes zoom out, fit and zoom in.
 
 ## Study workspace
@@ -33,7 +33,7 @@ Folder access depends on browser support and permission. PDF import and renderin
 
 ## macOS launcher
 
-From the repository directory, run:
+Building the macOS app requires Apple command-line developer tools for the native text recognizer. From the repository directory, run:
 
 ```sh
 sh scripts/build-macos-app.sh

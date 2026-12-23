@@ -111,14 +111,14 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 .libraryDelete{color:#c33;border-color:var(--line);margin-top:6px;width:100%}
 .libraryDelete:hover{border-color:#c33;color:#c33}
 .zoomTools{display:flex;align-items:center;gap:3px}.zoomTools button{min-width:32px;padding:4px 7px}
-#lecturePanel{width:35%;min-width:280px;max-width:55%;padding:12px;background:var(--ui);order:-1;border-right:1px solid var(--line);overflow:auto}
-#lecturePanel[hidden]{display:none}#lecturePanel h3{margin:0 0 8px}
+#lecturePanel{flex:0 0 var(--lecture-width,42%);width:var(--lecture-width,42%);min-width:280px;max-width:65%;padding:12px;background:var(--ui);order:-1;border-right:1px solid var(--line);overflow:auto}
+#lecturePanel[hidden]{display:none}#lecturePanel h3{margin:0 0 8px}#lectureSize{display:flex;align-items:center;gap:6px;margin:8px 0}#lectureSize span{min-width:42px;text-align:center}
 #lectureForm{display:flex;gap:5px;flex-wrap:wrap}#lectureUrl{flex:1;min-width:120px;padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--ui);color:var(--fg)}
 #lectureFrame{width:100%;aspect-ratio:16/9;border:0;margin-top:10px;background:#151515;border-radius:8px}
 #lectureNotice{font-size:12px;opacity:.8}#lectureExternal{color:var(--ac)}
 #inkTextDialog{width:min(700px,94vw);max-width:94vw}#inkTextDialog .inkPad{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:white;touch-action:none;cursor:crosshair}
 #inkTextDialog .inkResult{position:static;width:100%;min-height:65px;margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--ui);color:var(--fg)}
-@media(max-width:760px){main{position:relative}#lecturePanel{position:absolute;left:0;top:0;bottom:0;width:85%;max-width:85%;z-index:4;box-shadow:var(--shadow)}}
+@media(max-width:760px){main{position:relative}#lecturePanel{position:absolute;left:0;top:0;bottom:0;width:95%;max-width:95%;min-width:0;z-index:4;box-shadow:var(--shadow)}}
 </style></head><body>
 <header id="bar"><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="11" fill="#3157d5"/><path d="M11 15h20M11 22h15M11 29h11M11 36h14" fill="none" stroke="#b9ccff" stroke-width="2.5" stroke-linecap="round"/><path d="M23 31l2-8L36 12l5 5-11 12z" fill="#fff" stroke="#203e9d" stroke-width="1.7" stroke-linejoin="round"/><path d="M25 23l5 6M34 14l5 5" stroke="#3157d5" stroke-width="1.7"/><path d="M23 31l2-5 3 4z" fill="#fff"/></svg><span>Inkboard</span></div></header>
 <div id="status" role="status" aria-live="polite">Opening saved notes…</div>
@@ -134,6 +134,7 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 </div>
 <main><aside id="side"></aside><div id="stage"><canvas id="base"></canvas><canvas id="live"></canvas><div id="msg"></div></div><section id="lecturePanel" hidden>
  <h3>YouTube lecture</h3>
+ <div id="lectureSize" aria-label="Lecture panel size"><button id="lectureSmaller" aria-label="Make lecture smaller">−</button><span id="lectureWidth">42%</span><button id="lectureLarger" aria-label="Make lecture larger">+</button><button id="lectureReset">Reset size</button></div>
  <form id="lectureForm"><input id="lectureUrl" type="url" required placeholder="Paste YouTube link" aria-label="YouTube video link"><button type="submit">Load</button></form>
  <p id="lectureNow" aria-live="polite">Now playing · Nothing loaded</p>
  <iframe id="lectureFrame" referrerpolicy="strict-origin-when-cross-origin" title="YouTube lecture player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
@@ -1409,8 +1410,8 @@ function openInkText(){
  const chosen=sel.filter(i=>i.pts&&!i.lock);
  const d=document.createElement('dialog');d.id='inkTextDialog';
  const title=document.createElement('h2');title.textContent='Handwriting to text';
- const note=document.createElement('p');note.textContent='Write clear English lines with space between them, or select ink on the board first. Avoid doodles. Review the result before inserting.';
- const pad=document.createElement('canvas');pad.width=900;pad.height=220;pad.className='inkPad';
+ const note=document.createElement('p');note.textContent='Write clear English lines with space between them. Inkboard tries macOS text recognition first. Avoid doodles and review the result.';
+ const pad=document.createElement('canvas');pad.width=900;pad.height=320;pad.className='inkPad';
  const c=pad.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,pad.width,pad.height);
  let drawing=false,hasInk=false;
  const xy=e=>{const r=pad.getBoundingClientRect();return [(e.clientX-r.left)*pad.width/r.width,(e.clientY-r.top)*pad.height/r.height]};
@@ -1433,6 +1434,15 @@ function openInkText(){
   run.disabled=true;clear.disabled=true;pad.style.pointerEvents='none';
   message.textContent='Loading handwriting model. First use needs internet.';
   try{
+   let nativeText=null;
+   try{
+    message.textContent='Recognizing with macOS… First use may take a minute.';
+    const response=await fetch('http://127.0.0.1:48732/recognize',{
+     method:'POST',body:pad.toDataURL('image/png'),signal:AbortSignal.timeout(125000)
+    });
+    if(response.ok){const data=await response.json();if(data.text?.trim())nativeText=data.text}
+   }catch(e){}
+   if(nativeText!==null){result.value=nativeText;message.textContent='Review and edit the text before inserting.';return}
    const lines=inkLineImages(pad),texts=[];
    if(!lines.length){message.textContent='Write a line first.';return}
    for(let i=0;i<lines.length;i++){
@@ -1471,6 +1481,20 @@ function youtubeId(value){
   return /^[A-Za-z0-9_-]{11}$/.test(id||'')?id:null
  }catch(e){return null}
 }
+let lectureWidth=42;
+try{const saved=Number(localStorage.getItem('inkboard-lecture-width'));if(saved>=30&&saved<=65)lectureWidth=saved}catch(e){}
+function setLectureWidth(width){
+ lectureWidth=Math.max(30,Math.min(65,width));
+ $('lecturePanel').style.setProperty('--lecture-width',lectureWidth+'%');
+ $('lectureWidth').textContent=lectureWidth+'%';
+ $('lectureSmaller').disabled=lectureWidth<=30;
+ $('lectureLarger').disabled=lectureWidth>=65;
+ try{localStorage.setItem('inkboard-lecture-width',String(lectureWidth))}catch(e){}
+}
+setLectureWidth(lectureWidth);
+$('lectureSmaller').onclick=()=>setLectureWidth(lectureWidth-5);
+$('lectureLarger').onclick=()=>setLectureWidth(lectureWidth+5);
+$('lectureReset').onclick=()=>setLectureWidth(42);
 function toggleLecture(){
  const panel=$('lecturePanel');panel.hidden=!panel.hidden;
  $('lectureToggle').setAttribute('aria-pressed',String(!panel.hidden));
@@ -1478,7 +1502,7 @@ function toggleLecture(){
 }
 $('lectureToggle').onclick=toggleLecture;
 $('lectureClose').onclick=()=>{if(!$('lecturePanel').hidden)toggleLecture()};
-const lectureOrigin='http://127.0.0.1:48731';
+const lectureOrigin='http://127.0.0.1:48732';
 window.addEventListener('message',e=>{
  if(e.origin!==lectureOrigin||e.source!==$('lectureFrame').contentWindow||e.data?.type!=='inkboard-lecture')return;
  const {state,title,code}=e.data;
@@ -1488,7 +1512,10 @@ window.addEventListener('message',e=>{
   $('lectureExternal').hidden=true
  }else if(state==='error'){
   $('lectureNow').textContent='Playback unavailable';
-  $('lectureNotice').textContent='YouTube could not play this video here (error '+code+'). The owner may restrict embedding.';
+  $('lectureNotice').textContent=([101,150].includes(Number(code)))
+   ?'The video owner has disabled embedded playback. Try another lecture or use Open in YouTube.'
+   :code===153?'YouTube could not identify the player. Reopen Inkboard.app and try again.'
+   :'YouTube could not play this video here (error '+code+'). Try another video.';
   $('lectureExternal').hidden=false
  }
 });
