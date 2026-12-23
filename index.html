@@ -107,6 +107,9 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 .libraryCard small{opacity:.75}.libraryCard details{margin-top:8px}.libraryCard summary{cursor:pointer;color:var(--ac)}
 .libraryCard details select,.libraryCard details button{width:100%;margin-top:5px}
 #jumpPage{width:66px;border:1px solid var(--line);border-radius:7px;padding:5px;background:var(--ui);color:var(--fg)}
+.folderOpen{display:flex;flex-direction:column;align-items:flex-start;gap:5px;width:100%;border:0;text-align:left;background:none}
+.libraryDelete{color:#c33;border-color:var(--line);margin-top:6px;width:100%}
+.libraryDelete:hover{border-color:#c33;color:#c33}
 </style></head><body>
 <header id="bar"><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="11" fill="#3157d5"/><path d="M11 15h20M11 22h15M11 29h11M11 36h14" fill="none" stroke="#b9ccff" stroke-width="2.5" stroke-linecap="round"/><path d="M23 31l2-8L36 12l5 5-11 12z" fill="#fff" stroke="#203e9d" stroke-width="1.7" stroke-linejoin="round"/><path d="M25 23l5 6M34 14l5 5" stroke="#3157d5" stroke-width="1.7"/><path d="M23 31l2-5 3 4z" fill="#fff"/></svg><span>Inkboard</span></div></header>
 <div id="status" role="status" aria-live="polite">Opening saved notes…</div>
@@ -346,6 +349,7 @@ function persist(){
   t.oncomplete=resolve;t.onabort=t.onerror=()=>reject(t.error||new Error('Save failed'));
  })}
 function save(){
+ if(deletingBoards.has(boardId))return;
  if(!canSave){setSaveStatus('Autosave unavailable · Export a backup');return}
  setSaveStatus('Saving…');
  persist().then(()=>{setSaveStatus('Saved in this browser');queueFolderBackup()})
@@ -771,40 +775,53 @@ async function studyNewBoard(name,subject){
 }
 
 
-async function studyDeleteBoard(id,name){
- if(!confirm('Delete "'+name+'" from Inkboard? Its pages, bookmarks, flashcards and study sessions will be removed. Exported files in your folders will stay.'))return;
+
+async function studyDeleteItems(ids,folder=null){
  if(!canSave)throw new Error('Browser storage is unavailable');
+ const removing=new Set(ids),records=await studyLibrary();
+ for(const id of removing)deletingBoards.add(id);
+ try{
+  clearTimeout(timer);await persist();
+  const remaining=records.filter(r=>!removing.has(r.boardId));
+  const currentRemoved=removing.has(boardId),next=currentRemoved?(remaining[0]||{pages:[blank()],cur:0,sourceName:'Untitled',boardId:studyUid()}):null;
+  const state=JSON.parse(JSON.stringify(studyState));
+  for(const id of removing)delete state.subjects[id];
+  for(const key of ['bookmarks','cards','sessions'])state[key]=state[key].filter(x=>!removing.has(x.board));
+  if(state.clock&&removing.has(state.clock.board))state.clock=null;
+  if(folder)state.folders=(state.folders||[]).filter(p=>p!==folder&&!p.startsWith(folder+'/'));
+  const usedPdfs=new Set(remaining.flatMap(r=>r.pages.filter(p=>p.pdf).map(p=>p.pdf.id)));
+  const usedImages=new Set(remaining.flatMap(r=>r.pages.flatMap(p=>p.items.filter(i=>i.t==='img').map(i=>i.src))));
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction('s','readwrite'),store=tx.objectStore('s');
+   for(const r of records.filter(r=>removing.has(r.boardId))){
+    for(const p of r.pages){
+     if(p.pdf&&!usedPdfs.has(p.pdf.id))store.delete('pdf:'+p.pdf.id);
+     for(const i of p.items)if(i.t==='img'&&i.src.startsWith('asset:')&&!usedImages.has(i.src))store.delete(i.src.slice(6));
+    }
+    store.delete('board:'+r.boardId);store.delete('folder:'+r.boardId);
+   }
+   store.put(state,'study:meta');
+   if(next){const data={pages:next.pages,cur:next.cur||0,sourceName:next.sourceName,boardId:next.boardId,updated:Date.now()};
+    store.put(data,'doc');store.put(data,'board:'+next.boardId)}
+   tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||new Error('Delete failed'));
+  });
+  studyState=state;
+  if(next){folderBinding=null;pages=next.pages;cur=Math.min(next.cur||0,pages.length-1);sourceName=next.sourceName;boardId=next.boardId;
+   undos=[];redos=[];sel=[];go(cur);loadFolder()}
+  if(folder){while(libraryPath.length&&(libraryPath.join('/')===folder||libraryPath.join('/').startsWith(folder+'/')))libraryPath.pop()}
+  studyTick();studyRender();say(folder?'Folder removed from Inkboard':'Notebook removed from Inkboard');
+ }finally{for(const id of removing)deletingBoards.delete(id)}
+}
+async function studyDeleteBoard(id,name){
+ if(!confirm('Delete "'+name+'" from Inkboard? Its pages, bookmarks, flashcards and study sessions will be removed. Exported files in your device folders will stay.'))return;
+ await studyDeleteItems([id]);
+}
+async function studyDeleteFolder(path){
  const records=await studyLibrary();
- await persist();clearTimeout(timer);
- const wasCurrent=id===boardId;
- if(wasCurrent){
-  const next=records.find(r=>r.boardId!==id);
-  folderBinding=null;undos=[];redos=[];sel=[];
-  if(next){pages=next.pages;cur=Math.min(next.cur||0,pages.length-1);sourceName=next.sourceName;boardId=next.boardId}
-  else{pages=[blank()];cur=0;sourceName='Untitled';boardId=studyUid()}
-  go(cur);
- }
- delete studyState.subjects[id];
- for(const key of ['bookmarks','cards','sessions'])studyState[key]=studyState[key].filter(x=>x.board!==id);
- if(studyState.clock?.board===id){studyState.clock=null;studyTick()}
- await new Promise((resolve,reject)=>{
-  const tx=db.transaction('s','readwrite'),store=tx.objectStore('s');
-  const target=records.find(r=>r.boardId===id);
-  const otherPdfIds=new Set(records.filter(r=>r.boardId!==id).flatMap(r=>r.pages.filter(p=>p.pdf).map(p=>p.pdf.id)));
-  const otherImages=new Set(records.filter(r=>r.boardId!==id).flatMap(r=>r.pages.flatMap(p=>p.items.filter(i=>i.t==='img').map(i=>i.src))));
-  for(const p of target?.pages||[]){
-   if(p.pdf&&!otherPdfIds.has(p.pdf.id)){store.delete('pdf:'+p.pdf.id);pdfDocs.delete(p.pdf.id)}
-   for(const i of p.items)if(i.t==='img'&&i.src.startsWith('asset:')&&!otherImages.has(i.src))store.delete(i.src.slice(6));
-  }
-  store.delete('board:'+id);store.delete('folder:'+id);store.put(studyState,'study:meta');
-  if(wasCurrent){
-   const data={pages,cur,sourceName,boardId,updated:Date.now()};
-   store.put(data,'doc');store.put(data,'board:'+boardId);
-  }
-  tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||new Error('Delete failed'));
- });
- if(wasCurrent){loadFolder();updateBookmarkButton()}
- studyRender();say('Board removed from Inkboard');
+ const ids=records.filter(r=>{const p=studyState.subjects[r.boardId]||'';return p===path||p.startsWith(path+'/')}).map(r=>r.boardId);
+ const folders=folderPaths(records).filter(p=>p.startsWith(path+'/')).length;
+ if(!confirm('Delete folder "'+path+'" and everything inside it? This removes '+ids.length+' notebooks/PDFs and '+folders+' subfolders from Inkboard, including their study data. Exported files on your device will stay.'))return;
+ await studyDeleteItems(ids,path);
 }
 
 function studyClose(){if(studyDialog){studyDialog.close();studyDialog.remove();studyDialog=null}}
@@ -901,7 +918,7 @@ async function renderLibrary(body){
   if(!paths.includes(select.value))select.value='';
   details.append(select,studyButton('Move here',async()=>{
    studyState.subjects[record.boardId]=select.value||'Unsorted';await studyWrite();studyRender()
-  }),studyButton('Delete notebook',()=>studyDeleteBoard(record.boardId,record.sourceName)));
+  }));
   return details
  }
  function paint(){
@@ -914,8 +931,11 @@ async function renderLibrary(body){
   });
   for(const p of folders){
    const count=records.filter(r=>{const f=studyState.subjects[r.boardId]||'';return f===p||f.startsWith(p+'/')}).length;
-   const b=studyButton('',()=>{libraryPath=p.split('/');studyRender()});b.className='libraryCard folderCard';
-   b.append(studyNode('span','📁','coverIcon'),studyNode('strong',p.split('/').at(-1)),studyNode('small',count+' '+(count===1?'notebook':'notebooks')+(q?' · '+p:'')));grid.append(b)
+   const card=studyNode('article',undefined,'libraryCard folderCard');
+   const b=studyButton('',()=>{libraryPath=p.split('/');studyRender()});b.className='folderOpen';
+   b.append(studyNode('span','📁','coverIcon'),studyNode('strong',p.split('/').at(-1)),studyNode('small',count+' '+(count===1?'notebook':'notebooks')+(q?' · '+p:'')));
+   const del=studyButton('Delete folder',()=>studyDeleteFolder(p));del.className='libraryDelete';del.setAttribute('aria-label','Delete folder '+p);
+   card.append(b,del);grid.append(card)
   }
   for(const r of boards){
    const card=studyNode('article',undefined,'libraryCard notebookCard');
@@ -923,7 +943,10 @@ async function renderLibrary(body){
    const cover=studyNode('span','▤','notebookCover');let hash=0;for(const ch of r.sourceName)hash=(hash*31+ch.charCodeAt(0))>>>0;
    cover.style.setProperty('--cover',['#4568d7','#25866b','#a14e83','#a7632d','#6655b5'][hash%5]);
    open.append(cover,studyNode('strong',r.sourceName),studyNode('small',r.pages.length+' pages'+(r.boardId===boardId?' · Open now':'')+(q?' · '+(studyState.subjects[r.boardId]||'Library root'):'')));
-   card.append(open,moveControls(r));grid.append(card)
+   const isPdf=r.pages.some(p=>p.pdf||p.items.some(i=>i.t==='img'&&i.lock));
+   const del=studyButton(isPdf?'Delete PDF':'Delete board',()=>studyDeleteBoard(r.boardId,r.sourceName));del.className='libraryDelete';
+   del.setAttribute('aria-label','Delete notebook or PDF '+r.sourceName);
+   card.append(open,moveControls(r),del);grid.append(card)
   }
   if(!folders.length&&!boards.length)grid.append(studyNode('p',q?'No matches.':'This folder is empty. Add a notebook or subfolder above.'));
  }
@@ -1173,9 +1196,9 @@ async function restorePdfAssets(data){
  }
  for(const p of data.pages)if(p.pdf)p.pdf={...p.pdf,id:ids.get(p.pdf.id)};
 }
-const migratedBoards=new Set(),migrationActive=new Set();
+const migratedBoards=new Set(),migrationActive=new Set(),deletingBoards=new Set();
 function scheduleLegacyMigration(){
- if(!canSave||pages.length<40||migratedBoards.has(boardId))return;
+ if(!canSave||pages.length<40||migratedBoards.has(boardId)||deletingBoards.has(boardId))return;
  const id=boardId,original=pages;
  migratedBoards.add(id);migrationActive.add(id);
  const idle=window.requestIdleCallback?(fn=>window.requestIdleCallback(fn,{timeout:1000})):(fn=>setTimeout(fn,40));
@@ -1188,12 +1211,12 @@ function scheduleLegacyMigration(){
      if(it.t!=='img'||!it.lock||!it.src.startsWith('data:image/'))continue;
      const src=it.src,key='image:'+id+':'+studyUid();
      await assetPut(key,src);
-     if(boardId!==id)return;
+     if(boardId!==id||deletingBoards.has(id))return;
      if(it.src===src){it.src='asset:'+key;changed=true}
      await new Promise(resolve=>setTimeout(resolve,0));
     }
    }
-   if(changed&&boardId===id){await persist();setSaveStatus('Large board optimized and saved');thumbTiles.filter(t=>t._visible).forEach(enqueueThumb);queueFolderBackup()}
+   if(changed&&boardId===id&&!deletingBoards.has(id)){await persist();setSaveStatus('Large board optimized and saved');thumbTiles.filter(t=>t._visible).forEach(enqueueThumb);queueFolderBackup()}
   }catch(e){migratedBoards.delete(id);setSaveStatus('Optimization paused · Your original board is still saved')}finally{migrationActive.delete(id);if(boardId===id)queueFolderBackup()}
  });
 }
