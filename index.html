@@ -111,14 +111,14 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 .libraryDelete{color:#c33;border-color:var(--line);margin-top:6px;width:100%}
 .libraryDelete:hover{border-color:#c33;color:#c33}
 .zoomTools{display:flex;align-items:center;gap:3px}.zoomTools button{min-width:32px;padding:4px 7px}
-#lecturePanel{width:35%;min-width:280px;max-width:55%;padding:12px;background:var(--ui);border-left:1px solid var(--line);overflow:auto}
+#lecturePanel{width:35%;min-width:280px;max-width:55%;padding:12px;background:var(--ui);order:-1;border-right:1px solid var(--line);overflow:auto}
 #lecturePanel[hidden]{display:none}#lecturePanel h3{margin:0 0 8px}
 #lectureForm{display:flex;gap:5px;flex-wrap:wrap}#lectureUrl{flex:1;min-width:120px;padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--ui);color:var(--fg)}
 #lectureFrame{width:100%;aspect-ratio:16/9;border:0;margin-top:10px;background:#151515;border-radius:8px}
 #lectureNotice{font-size:12px;opacity:.8}#lectureExternal{color:var(--ac)}
 #inkTextDialog{width:min(700px,94vw);max-width:94vw}#inkTextDialog .inkPad{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:white;touch-action:none;cursor:crosshair}
 #inkTextDialog .inkResult{position:static;width:100%;min-height:65px;margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--ui);color:var(--fg)}
-@media(max-width:760px){main{position:relative}#lecturePanel{position:absolute;right:0;top:0;bottom:0;width:85%;max-width:85%;z-index:4;box-shadow:var(--shadow)}}
+@media(max-width:760px){main{position:relative}#lecturePanel{position:absolute;left:0;top:0;bottom:0;width:85%;max-width:85%;z-index:4;box-shadow:var(--shadow)}}
 </style></head><body>
 <header id="bar"><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="11" fill="#3157d5"/><path d="M11 15h20M11 22h15M11 29h11M11 36h14" fill="none" stroke="#b9ccff" stroke-width="2.5" stroke-linecap="round"/><path d="M23 31l2-8L36 12l5 5-11 12z" fill="#fff" stroke="#203e9d" stroke-width="1.7" stroke-linejoin="round"/><path d="M25 23l5 6M34 14l5 5" stroke="#3157d5" stroke-width="1.7"/><path d="M23 31l2-5 3 4z" fill="#fff"/></svg><span>Inkboard</span></div></header>
 <div id="status" role="status" aria-live="polite">Opening saved notes…</div>
@@ -135,7 +135,8 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 <main><aside id="side"></aside><div id="stage"><canvas id="base"></canvas><canvas id="live"></canvas><div id="msg"></div></div><section id="lecturePanel" hidden>
  <h3>YouTube lecture</h3>
  <form id="lectureForm"><input id="lectureUrl" type="url" required placeholder="Paste YouTube link" aria-label="YouTube video link"><button type="submit">Load</button></form>
- <iframe id="lectureFrame" title="YouTube lecture player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+ <p id="lectureNow" aria-live="polite">Now playing · Nothing loaded</p>
+ <iframe id="lectureFrame" referrerpolicy="strict-origin-when-cross-origin" title="YouTube lecture player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
  <p id="lectureNotice">Paste a video link to watch beside your PDF.</p>
  <a id="lectureExternal" target="_blank" rel="noopener noreferrer" hidden>Open in YouTube</a>
  <button id="lectureClose">Close lecture</button>
@@ -1336,7 +1337,7 @@ async function recognizeInkCompatible(image,onProgress){
   })().catch(e=>{inkMainEngine=null;throw e})
  }
  const engine=await inkMainEngine;onProgress('Recognizing…');
- const result=await engine(image,{max_new_tokens:128});
+ const result=await engine(image,{max_new_tokens:64});
  return result[0]?.generated_text||''
 }
 async function recognizeInk(image,onProgress){
@@ -1359,7 +1360,7 @@ async function inkWorkerMain(){
     });
    }
    self.postMessage({status:'Recognizing…'});
-   const result=await engine(e.data.image,{max_new_tokens:128});
+   const result=await engine(e.data.image,{max_new_tokens:64});
    self.postMessage({text:result[0]?.generated_text||''});
   }catch(err){self.postMessage({error:err.message||String(err)})}
  };
@@ -1382,11 +1383,33 @@ function recognizeInkWorker(image,onProgress){
   }catch(e){reject(e)}
  })
 }
+// Crop handwriting into individual lines for the single-line recognition model.
+function inkLineImages(pad){
+ const ctx=pad.getContext('2d'),{width:w,height:h}=pad,px=ctx.getImageData(0,0,w,h).data;
+ const rows=new Array(h).fill(0);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(px[(y*w+x)*4]<180)rows[y]++;
+ const groups=[];let start=-1,last=-1;
+ for(let y=0;y<h;y++)if(rows[y]){
+  if(start<0)start=y;
+  else if(y-last>12){groups.push([start,last]);start=y}
+  last=y
+ }
+ if(start>=0)groups.push([start,last]);
+ return groups.slice(0,8).map(([top,bottom])=>{
+  let left=w,right=0;
+  for(let y=top;y<=bottom;y++)for(let x=0;x<w;x++)if(px[(y*w+x)*4]<180){left=Math.min(left,x);right=Math.max(right,x)}
+  const out=document.createElement('canvas'),padSize=12;
+  out.width=right-left+1+padSize*2;out.height=bottom-top+1+padSize*2;
+  const c=out.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,out.width,out.height);
+  c.drawImage(pad,left,top,right-left+1,bottom-top+1,padSize,padSize,right-left+1,bottom-top+1);
+  return out.toDataURL('image/png')
+ })
+}
 function openInkText(){
  const chosen=sel.filter(i=>i.pts&&!i.lock);
  const d=document.createElement('dialog');d.id='inkTextDialog';
  const title=document.createElement('h2');title.textContent='Handwriting to text';
- const note=document.createElement('p');note.textContent='Write one short English line here, or select ink on the board first. Recognition may need corrections.';
+ const note=document.createElement('p');note.textContent='Write clear English lines with space between them, or select ink on the board first. Avoid doodles. Review the result before inserting.';
  const pad=document.createElement('canvas');pad.width=900;pad.height=220;pad.className='inkPad';
  const c=pad.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,pad.width,pad.height);
  let drawing=false,hasInk=false;
@@ -1409,7 +1432,14 @@ function openInkText(){
   if(!hasInk){message.textContent='Write a line first.';return}
   run.disabled=true;clear.disabled=true;pad.style.pointerEvents='none';
   message.textContent='Loading handwriting model. First use needs internet.';
-  try{result.value=await recognizeInk(pad.toDataURL('image/png'),s=>message.textContent=s);message.textContent='Review and edit the text before inserting.'}
+  try{
+   const lines=inkLineImages(pad),texts=[];
+   if(!lines.length){message.textContent='Write a line first.';return}
+   for(let i=0;i<lines.length;i++){
+    const value=await recognizeInk(lines[i],s=>message.textContent='Line '+(i+1)+' / '+lines.length+' · '+s);texts.push(value)
+   }
+   result.value=texts.join('\n');message.textContent='Review and edit the text before inserting.'
+  }
   catch(e){message.textContent='Recognition failed. Check internet and browser support. '+e.message}
   finally{run.disabled=false;clear.disabled=false;pad.style.pointerEvents=''}
  });
@@ -1448,12 +1478,35 @@ function toggleLecture(){
 }
 $('lectureToggle').onclick=toggleLecture;
 $('lectureClose').onclick=()=>{if(!$('lecturePanel').hidden)toggleLecture()};
-$('lectureForm').onsubmit=e=>{
+const lectureOrigin='http://127.0.0.1:48731';
+window.addEventListener('message',e=>{
+ if(e.origin!==lectureOrigin||e.source!==$('lectureFrame').contentWindow||e.data?.type!=='inkboard-lecture')return;
+ const {state,title,code}=e.data;
+ if(state==='playing'||state==='paused'||state==='ready'||state==='ended'){
+  $('lectureNow').textContent=(state==='playing'?'Now playing':state==='paused'?'Paused':state==='ended'?'Finished':'Ready')+' · '+(title||'YouTube lecture');
+  $('lectureNotice').textContent='Playing in the lecture panel.';
+  $('lectureExternal').hidden=true
+ }else if(state==='error'){
+  $('lectureNow').textContent='Playback unavailable';
+  $('lectureNotice').textContent='YouTube could not play this video here (error '+code+'). The owner may restrict embedding.';
+  $('lectureExternal').hidden=false
+ }
+});
+$('lectureForm').onsubmit=async e=>{
  e.preventDefault();const id=youtubeId($('lectureUrl').value.trim());
  if(!id){$('lectureNotice').textContent='Enter a valid YouTube video link.';return}
- $('lectureFrame').src='https://www.youtube-nocookie.com/embed/'+id;
  $('lectureExternal').href='https://www.youtube.com/watch?v='+id;
- $('lectureExternal').hidden=false;$('lectureNotice').textContent='If playback is blocked, open the video in YouTube.';
+ $('lectureExternal').hidden=true;$('lectureNow').textContent='Loading lecture…';
+ $('lectureNotice').textContent='Connecting to the local lecture player…';
+ try{
+  const response=await fetch(lectureOrigin+'/health',{signal:AbortSignal.timeout(4000)});
+  if(!response.ok||(await response.text())!=='inkboard-lecture')throw new Error('Player unavailable');
+  $('lectureFrame').src=lectureOrigin+'/player?v='+id
+ }catch(err){
+  $('lectureFrame').removeAttribute('src');$('lectureNow').textContent='Player unavailable';
+  $('lectureNotice').textContent='Open Inkboard from the updated macOS app to start the local lecture player.';
+  $('lectureExternal').hidden=false
+ }
 };
 $('inkTextButton').onclick=openInkText;
 $('zoomOut').onclick=()=>zoom(.83);$('zoomIn').onclick=()=>zoom(1.2);$('zoomFit').onclick=fit;

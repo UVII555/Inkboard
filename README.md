@@ -11,8 +11,8 @@ Use the pen style menu for standard pen, marker, brush, fountain pen and pencil.
 ## Drawing and lectures
 
 - **Smart shape** cleans up roughly drawn circles, ovals, rectangles, triangles and straight lines when you lift the pen.
-- **Ink to text** opens a writing pad. You can also select ink on the board first. Recognize one short English line, edit the result, then insert it as text. Recognition is optional and downloads the [TrOCR model](https://huggingface.co/Xenova/trocr-small-handwritten) on first use. Accuracy varies.
-- **Lecture view** opens a YouTube player beside the board. Paste a video link. If embedded playback is blocked, use Open in YouTube.
+- **Ink to text** opens a writing pad. You can also select ink on the board first. Write clear English lines with space between them, edit the recognized result, then insert it as text. Avoid doodles. The model can misread handwriting. Recognition is optional and downloads the [TrOCR model](https://huggingface.co/Xenova/trocr-small-handwritten) on first use. Accuracy varies.
+- **Lecture view** opens a YouTube player on the left. Paste a video link to play it in the panel. The macOS launcher starts a local player on port 48731 using Python 3. Videos that disallow embedding may still require Open in YouTube.
 - The quick toolbar includes zoom out, fit and zoom in.
 
 ## Study workspace
@@ -40,7 +40,7 @@ sh scripts/build-macos-app.sh
 open build/Inkboard.app
 ```
 
-The launcher opens the bundled board in Chrome, or the default browser if Chrome is unavailable. Its bundled file location differs from a separately opened HTML file. Export a JSON backup before switching and restore it in the new location.
+The launcher starts the local lecture player and opens the bundled board in Chrome, or the default browser if Chrome is unavailable. Its bundled file location differs from a separately opened HTML file. Export a JSON backup before switching and restore it in the new location.
 
 ## Disclaimer
 
