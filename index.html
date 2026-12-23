@@ -146,10 +146,11 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
  <button id="inkTextButton">Ink to text</button><button id="lectureToggle" aria-pressed="false">Lecture view</button>
  <div id="swatches" aria-label="Ink colors"></div>
  <canvas id="preview" width="168" height="56" aria-label="Pen stroke preview"></canvas>
+ <button id="toggleThumbnails" aria-controls="side" aria-expanded="false">Show pages</button>
  <div id="pageControls"><button id="prevPage" title="Previous page" aria-label="Previous page">‹</button><span id="pageLabel"></span><input id="jumpPage" type="number" min="1" aria-label="Jump to page" title="Enter a page number and press Enter" placeholder="Page"><button id="nextPage" title="Next page" aria-label="Next page">›</button></div>
  <button id="studyButton">Study workspace</button><button id="libraryButton">Library</button><button id="quickCards">Flashcards</button><button id="bookmarkPage" aria-pressed="false">☆ Bookmark</button><button id="studyClock">Focus timer</button><button id="focusMode" aria-pressed="false">Focus</button><button id="helpButton">Shortcuts</button>
 </div>
-<main><aside id="side"></aside><div id="stage"><canvas id="base"></canvas><canvas id="live"></canvas><div id="msg"></div></div><section id="lecturePanel" hidden>
+<main><aside id="side" hidden aria-label="PDF page thumbnails"></aside><div id="stage"><canvas id="base"></canvas><canvas id="live"></canvas><div id="msg"></div></div><section id="lecturePanel" hidden>
  <h3>YouTube lecture</h3>
  <div id="lectureSize" aria-label="Lecture panel size"><button id="lectureSmaller" aria-label="Make lecture smaller">−</button><span id="lectureWidth">42%</span><button id="lectureLarger" aria-label="Make lecture larger">+</button><button id="lectureReset">Reset size</button></div>
  <form id="lectureForm"><input id="lectureUrl" type="url" required placeholder="Paste YouTube link" aria-label="YouTube video link"><button type="submit">Load</button></form>
@@ -298,6 +299,15 @@ function thumbs(){
   selected?.classList.add('on');selected?.setAttribute('aria-current','page');activeThumb=selected
  }
 }
+$('toggleThumbnails').onclick=()=>{
+ const side=$('side');side.hidden=!side.hidden;
+ $('toggleThumbnails').textContent=side.hidden?'Show pages':'Hide pages';
+ $('toggleThumbnails').setAttribute('aria-expanded',String(!side.hidden));
+ if(!side.hidden)requestAnimationFrame(()=>{
+  const tile=thumbTiles[cur];
+  if(tile)side.scrollTop=tile.offsetTop-side.offsetTop-side.clientHeight/2+tile.offsetHeight/2
+ })
+};
 function refreshCurrentThumb(){const t=thumbTiles[cur];if(t?._visible)enqueueThumb(t)}
 
 function paper(c,bg){c.fillStyle='#fff';c.fillRect(0,0,W,H);c.strokeStyle='#d5dfee';c.lineWidth=1;c.beginPath();
