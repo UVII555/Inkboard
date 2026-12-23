@@ -56,7 +56,13 @@ button.on{box-shadow:0 2px 7px #3157d533}
 #pageControls button{min-width:32px;padding:4px}
 button:disabled{opacity:.4;cursor:default}
 #pageLabel{min-width:74px;text-align:center;font-variant-numeric:tabular-nums}
-#status,#folderStatus{font-size:11px;padding:2px 9px;line-height:1.3}
+#saveDetails{position:relative;flex:none}
+#saveDetails summary{cursor:pointer;font-size:11px;padding:4px 7px;border:1px solid var(--line);border-radius:5px;list-style:none}
+#saveDetails summary::-webkit-details-marker{display:none}
+#saveDetails summary::before{content:'●';color:#268451;margin-right:5px}
+#saveDetails.warning summary::before{color:#cf3939}
+#saveDetailsPanel{position:absolute;top:calc(100% + 5px);left:0;z-index:20;width:255px;padding:6px;background:var(--ui);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow)}
+#status,#folderStatus{font-size:12px;padding:5px 7px;line-height:1.4}
 #quickbar button{font-size:11px;padding:3px 6px;border-radius:5px}
 #quickbar #pageControls button,#quickbar .zoomTools button{min-width:25px;padding:3px 5px}
 #quickbar #pageControls,#quickbar .zoomTools,#swatches{gap:3px}
@@ -127,9 +133,13 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 #inkTextDialog .inkResult{position:static;width:100%;min-height:65px;margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--ui);color:var(--fg)}
 @media(max-width:760px){main{position:relative}#lecturePanel{position:absolute;left:0;top:0;bottom:0;width:95%;max-width:95%;min-width:0;z-index:4;box-shadow:var(--shadow)}}
 </style></head><body>
-<header id="bar"><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="11" fill="#3157d5"/><path d="M11 15h20M11 22h15M11 29h11M11 36h14" fill="none" stroke="#b9ccff" stroke-width="2.5" stroke-linecap="round"/><path d="M23 31l2-8L36 12l5 5-11 12z" fill="#fff" stroke="#203e9d" stroke-width="1.7" stroke-linejoin="round"/><path d="M25 23l5 6M34 14l5 5" stroke="#3157d5" stroke-width="1.7"/><path d="M23 31l2-5 3 4z" fill="#fff"/></svg><span>Inkboard</span></div></header>
+<header id="bar"><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="11" fill="#3157d5"/><path d="M11 15h20M11 22h15M11 29h11M11 36h14" fill="none" stroke="#b9ccff" stroke-width="2.5" stroke-linecap="round"/><path d="M23 31l2-8L36 12l5 5-11 12z" fill="#fff" stroke="#203e9d" stroke-width="1.7" stroke-linejoin="round"/><path d="M25 23l5 6M34 14l5 5" stroke="#3157d5" stroke-width="1.7"/><path d="M23 31l2-5 3 4z" fill="#fff"/></svg><span>Inkboard</span></div>
+<details id="saveDetails"><summary id="saveSummary">Save status</summary>
+<div id="saveDetailsPanel">
 <div id="status" role="status" aria-live="polite">Opening saved notes…</div>
-<div id="folderStatus" role="status" style="background:var(--ui);border-bottom:1px solid var(--line)">Folder backup off · Choose your PDF folder to enable it</div>
+<div id="folderStatus" role="status">Folder backup off · Choose your PDF folder to enable it</div>
+</div></details></header>
+
 
 <div id="quickbar" aria-label="Quick controls">
  <div class="zoomTools" aria-label="Page zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomFit" title="Fit page">Fit</button><button id="zoomIn" aria-label="Zoom in">+</button></div>
@@ -382,7 +392,12 @@ function save(){
  persist().then(()=>{setSaveStatus('Saved in this browser');queueFolderBackup()})
  .catch(()=>setSaveStatus('Save failed · Export a backup now'));
 }
-function setSaveStatus(t){$('status').textContent=t}
+function setSaveStatus(t){
+ $('status').textContent=t;
+ const warning=/failed|unavailable|could not|off|paused/i.test(t);
+ $('saveDetails').classList.toggle('warning',warning);
+ $('saveSummary').textContent=warning?'Save warning':'Save status'
+}
 
 function go(n){cur=n;sel=[];draw();thumbs();scheduleLegacyMigration()}
 
