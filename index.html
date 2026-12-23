@@ -47,7 +47,7 @@ button.on{box-shadow:0 2px 7px #3157d533}
 .menu[open] summary{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 10%,var(--ui))}
 .menuPanel{position:absolute;top:calc(100% + 6px);right:0;min-width:175px;padding:8px;background:var(--ui);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);display:grid;gap:5px}
 .menuPanel button,.menuPanel select{text-align:left;width:100%}
-#quickbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 14px;background:var(--ui);border-bottom:1px solid var(--line)}
+#quickbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 9px;background:var(--ui);border-bottom:1px solid var(--line)}
 #swatches{display:flex;gap:5px;align-items:center}
 .swatch{width:25px;height:25px;min-height:25px;border-radius:50%;padding:0;border:2px solid var(--ui);background:var(--swatch);box-shadow:0 0 0 1px var(--line)}
 .swatch:hover,.swatch.selected{background:var(--swatch);box-shadow:0 0 0 2px var(--ac)}
@@ -56,7 +56,14 @@ button.on{box-shadow:0 2px 7px #3157d533}
 #pageControls button{min-width:32px;padding:4px}
 button:disabled{opacity:.4;cursor:default}
 #pageLabel{min-width:74px;text-align:center;font-variant-numeric:tabular-nums}
-#status,#folderStatus{font-size:12px;padding:5px 14px}
+#status,#folderStatus{font-size:11px;padding:2px 9px;line-height:1.3}
+#quickbar button{font-size:11px;padding:3px 6px;border-radius:5px}
+#quickbar #pageControls button,#quickbar .zoomTools button{min-width:25px;padding:3px 5px}
+#quickbar #pageControls,#quickbar .zoomTools,#swatches{gap:3px}
+#quickbar .swatch{width:19px;height:19px;min-height:19px;padding:0}
+#quickbar #preview{width:60px;height:20px}
+#quickbar #jumpPage{width:51px;padding:3px}
+#quickbar #pageLabel{min-width:60px}
 #stage{background:radial-gradient(ellipse at center,#ffffff20,transparent 65%),var(--desk)}
 aside{padding:10px;width:112px}
 aside canvas{margin-bottom:5px;transition:border-color .15s}
@@ -122,7 +129,7 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 </style></head><body>
 <header id="bar"><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="11" fill="#3157d5"/><path d="M11 15h20M11 22h15M11 29h11M11 36h14" fill="none" stroke="#b9ccff" stroke-width="2.5" stroke-linecap="round"/><path d="M23 31l2-8L36 12l5 5-11 12z" fill="#fff" stroke="#203e9d" stroke-width="1.7" stroke-linejoin="round"/><path d="M25 23l5 6M34 14l5 5" stroke="#3157d5" stroke-width="1.7"/><path d="M23 31l2-5 3 4z" fill="#fff"/></svg><span>Inkboard</span></div></header>
 <div id="status" role="status" aria-live="polite">Opening saved notes…</div>
-<div id="folderStatus" role="status" style="padding:5px 12px;background:var(--ui);border-bottom:1px solid var(--line)">Folder backup off · Choose your PDF folder to enable it</div>
+<div id="folderStatus" role="status" style="background:var(--ui);border-bottom:1px solid var(--line)">Folder backup off · Choose your PDF folder to enable it</div>
 
 <div id="quickbar" aria-label="Quick controls">
  <div class="zoomTools" aria-label="Page zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomFit" title="Fit page">Fit</button><button id="zoomIn" aria-label="Zoom in">+</button></div>
