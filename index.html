@@ -94,6 +94,19 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 .flipCard strong{font-size:20px;overflow-wrap:anywhere}
 .studyRow details summary{cursor:pointer}.studyRow details input{max-width:140px}
 .subjectGroup{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}.subjectGroup>summary{cursor:pointer;font-weight:700;color:var(--ac)}
+.thumbTile{display:block;width:100%;aspect-ratio:8/5;min-height:0;padding:0;margin:0 0 6px;border:2px solid var(--line);border-radius:5px;background:#fff;overflow:hidden}.thumbTile.on{border-color:var(--ac)}.thumbTile canvas{display:block;width:100%;height:100%;border:0;margin:0}
+
+.libraryCrumbs,.libraryGrid,.studyFormArea{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.libraryCrumbs{margin-bottom:12px}.libraryCrumbs button{min-height:28px}
+.libraryGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));align-items:stretch;gap:12px;margin-top:12px}
+.libraryCard{border:1px solid var(--line);border-radius:12px;padding:9px;background:var(--surface);min-width:0;overflow-wrap:anywhere}
+.folderCard,.notebookOpen{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:5px}
+.folderCard{justify-content:center;min-height:105px}.coverIcon{font-size:28px}
+.notebookOpen{padding:0;border:0;width:100%;background:none}
+.notebookCover{display:grid;place-items:center;min-height:90px;border-radius:7px;background:repeating-linear-gradient(0deg,transparent 0 14px,#ffffff25 15px 16px),var(--cover);color:#fff;font-size:36px}
+.libraryCard small{opacity:.75}.libraryCard details{margin-top:8px}.libraryCard summary{cursor:pointer;color:var(--ac)}
+.libraryCard details select,.libraryCard details button{width:100%;margin-top:5px}
+#jumpPage{width:66px;border:1px solid var(--line);border-radius:7px;padding:5px;background:var(--ui);color:var(--fg)}
 </style></head><body>
 <header id="bar"><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="11" fill="#3157d5"/><path d="M11 15h20M11 22h15M11 29h11M11 36h14" fill="none" stroke="#b9ccff" stroke-width="2.5" stroke-linecap="round"/><path d="M23 31l2-8L36 12l5 5-11 12z" fill="#fff" stroke="#203e9d" stroke-width="1.7" stroke-linejoin="round"/><path d="M25 23l5 6M34 14l5 5" stroke="#3157d5" stroke-width="1.7"/><path d="M23 31l2-5 3 4z" fill="#fff"/></svg><span>Inkboard</span></div></header>
 <div id="status" role="status" aria-live="polite">Opening saved notes…</div>
@@ -102,8 +115,8 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 <div id="quickbar" aria-label="Quick controls">
  <div id="swatches" aria-label="Ink colors"></div>
  <canvas id="preview" width="168" height="56" aria-label="Pen stroke preview"></canvas>
- <div id="pageControls"><button id="prevPage" title="Previous page" aria-label="Previous page">‹</button><span id="pageLabel"></span><button id="nextPage" title="Next page" aria-label="Next page">›</button></div>
- <button id="studyButton">Study workspace</button><button id="quickCards">Flashcards</button><button id="bookmarkPage" aria-pressed="false">☆ Bookmark</button><button id="studyClock">Focus timer</button><button id="focusMode" aria-pressed="false">Focus</button><button id="helpButton">Shortcuts</button>
+ <div id="pageControls"><button id="prevPage" title="Previous page" aria-label="Previous page">‹</button><span id="pageLabel"></span><input id="jumpPage" type="number" min="1" aria-label="Jump to page" title="Enter a page number and press Enter" placeholder="Page"><button id="nextPage" title="Next page" aria-label="Next page">›</button></div>
+ <button id="studyButton">Study workspace</button><button id="libraryButton">Library</button><button id="quickCards">Flashcards</button><button id="bookmarkPage" aria-pressed="false">☆ Bookmark</button><button id="studyClock">Focus timer</button><button id="focusMode" aria-pressed="false">Focus</button><button id="helpButton">Shortcuts</button>
 </div>
 <main><aside id="side"></aside><div id="stage"><canvas id="base"></canvas><canvas id="live"></canvas><div id="msg"></div></div></main>
 <input type="file" id="file" accept="image/*,application/pdf,.json,.ppt,.pptx" hidden>
@@ -115,13 +128,138 @@ const W=1600,H=1000,$=id=>document.getElementById(id),base=$('base'),live=$('liv
 let penStyle='pen';
 let pages=[blank()],cur=0,tool='pen',color='#14213d',size=3,smooth=.45,press=true,view={x:0,y:0,z:1};
 let sel=[],clip=[],undos=[],redos=[],act=null,canSave=false,timer,db;
-let folderBinding=null,sourceName='inkboard',boardId='default',folderQueue=Promise.resolve();
-const imgs={}; // cache of decoded images, keyed by data URL
+let folderBinding=null,sourceName='inkboard',boardId='default',folderQueue=Promise.resolve(),importFolderTarget=null;
 function blank(bg='lines'){return{bg,items:[]}}
 const P=()=>pages[cur],say=t=>$('msg').textContent=t;
 
 // ---------- drawing ----------
-function img(src){if(!imgs[src]){const i=new Image();i.onload=()=>{draw();thumbs()};i.src=src;imgs[src]=i}return imgs[src]}
+
+// ---------- bounded assets and lazy PDF rendering ----------
+const imageCache=new Map(),pdfDocs=new Map(),pdfSurfaces=new Map(),pdfPending=new Map(),pdfErrors=new Set();
+function cachePut(map,key,value,limit){
+ map.delete(key);map.set(key,value);
+ while(map.size>limit)map.delete(map.keys().next().value);
+ return value
+}
+function assetGet(key){
+ return new Promise((resolve,reject)=>{
+  if(!db){reject(new Error('Browser storage unavailable'));return}
+  const r=db.transaction('s').objectStore('s').get(key);
+  r.onsuccess=()=>r.result===undefined?reject(new Error('Missing saved asset')):resolve(r.result);
+  r.onerror=()=>reject(r.error)
+ });
+}
+function assetPut(key,value){
+ return new Promise((resolve,reject)=>{
+  if(!db){reject(new Error('Browser storage unavailable'));return}
+  const t=db.transaction('s','readwrite');t.objectStore('s').put(value,key);
+  t.oncomplete=resolve;t.onerror=t.onabort=()=>reject(t.error||new Error('Asset save failed'))
+ });
+}
+function imageEntry(src){
+ if(imageCache.has(src)){const e=imageCache.get(src);return cachePut(imageCache,src,e,16)}
+ const image=new Image();
+ const ready=new Promise((resolve,reject)=>{
+  image.onload=()=>{resolve(image);if(pages[cur]?.items.some(i=>i.t==='img'&&i.src===src))requestAnimationFrame(draw)};
+  image.onerror=()=>reject(new Error('Image could not be loaded'));
+  if(src.startsWith('asset:'))assetGet(src.slice(6)).then(v=>image.src=v).catch(reject);
+  else image.src=src;
+ });
+ ready.catch(()=>{});
+ return cachePut(imageCache,src,{image,ready},16);
+}
+function img(src){return imageEntry(src).image}
+function loadImage(src){return imageEntry(src).ready}
+async function pdfDocument(id){
+ if(!pdfDocs.has(id)){
+  const promise=(async()=>{
+   if(typeof pdfjsLib==='undefined')throw new Error('PDF library unavailable');
+   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+   const file=await assetGet('pdf:'+id);
+   return pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise
+  })();
+  cachePut(pdfDocs,id,promise,2);promise.catch(()=>pdfDocs.delete(id));
+ }
+ return pdfDocs.get(id)
+}
+async function pdfSurface(ref,scale){
+ const doc=await pdfDocument(ref.id),page=await doc.getPage(ref.n),v=page.getViewport({scale:1});
+ const k=Math.min(W/v.width,H/v.height)*scale,vp=page.getViewport({scale:k});
+ const canvas=document.createElement('canvas');canvas.width=W*scale;canvas.height=H*scale;
+ const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);
+ c.save();c.translate((canvas.width-vp.width)/2,(canvas.height-vp.height)/2);
+ await page.render({canvasContext:c,viewport:vp}).promise;c.restore();return canvas;
+}
+function screenPdf(ref){
+ const key=ref.id+':'+ref.n;
+ if(pdfSurfaces.has(key))return cachePut(pdfSurfaces,key,pdfSurfaces.get(key),4);
+ if(!pdfPending.has(key)&&!pdfErrors.has(key)){
+  const task=pdfSurface(ref,1).then(c=>{
+   cachePut(pdfSurfaces,key,c,4);
+   if(P()?.pdf?.id===ref.id&&P()?.pdf?.n===ref.n)draw();
+  }).catch(e=>{pdfErrors.add(key);say('PDF page could not load: '+e.message)})
+   .finally(()=>pdfPending.delete(key));
+  pdfPending.set(key,task);
+ }
+ return null;
+}
+async function prepareRender(n,scale){
+ const page=pages[n];
+ await Promise.all(page.items.filter(i=>i.t==='img').map(i=>loadImage(i.src)));
+ const surface=page.pdf?await pdfSurface(page.pdf,scale):null;
+ return render(n,scale,surface)
+}
+let thumbPages=[],thumbTiles=[],thumbQueue=[],thumbBusy=0,thumbObserver,activeThumb;
+function enqueueThumb(tile){
+ const version=(tile._version||0)+1;tile._version=version;
+ thumbQueue.push({tile,version});pumpThumbs()
+}
+function pumpThumbs(){
+ while(thumbBusy<2&&thumbQueue.length){
+  const {tile,version}=thumbQueue.shift();
+  if(!tile.isConnected||!tile._visible||tile._version!==version)continue;
+  const page=tile._page;thumbBusy++;
+  (async()=>{
+   await Promise.all(page.items.filter(i=>i.t==='img').map(i=>loadImage(i.src)));
+   const surface=page.pdf?await pdfSurface(page.pdf,.1):null;
+   if(!tile.isConnected||!tile._visible||tile._version!==version)return;
+   const canvas=renderPageThumb(page,surface);tile.replaceChildren(canvas);
+  })().catch(()=>{}).finally(()=>{thumbBusy--;pumpThumbs()});
+ }
+}
+function renderPageThumb(page,surface){
+ const c=document.createElement('canvas');c.width=160;c.height=100;const x=c.getContext('2d');
+ x.scale(.1,.1);paper(x,page.bg);if(surface)x.drawImage(surface,0,0,W,H);
+ page.items.forEach(i=>item(x,i));return c
+}
+function thumbs(){
+ updatePageControls();updateBookmarkButton();
+ const side=$('side');
+ if(thumbPages.length!==pages.length||thumbPages.some((p,n)=>p!==pages[n])){
+  thumbObserver?.disconnect();thumbQueue=[];activeThumb=null;
+  thumbPages=pages.slice();thumbTiles=pages.map((page,n)=>{
+   const tile=document.createElement('button');tile.type='button';tile.className='thumbTile';
+   tile.title='Page '+(n+1);tile.setAttribute('aria-label','Page '+(n+1));tile._page=page;tile.onclick=()=>go(n);
+   return tile
+  });
+  side.replaceChildren(...thumbTiles);
+  thumbObserver=new IntersectionObserver(entries=>{
+   for(const e of entries){
+    const tile=e.target;tile._visible=e.isIntersecting;
+    if(e.isIntersecting)enqueueThumb(tile);
+    else{tile._version=(tile._version||0)+1;tile.replaceChildren()}
+   }
+  },{root:side,rootMargin:'180px'});
+  thumbTiles.forEach(t=>thumbObserver.observe(t));
+ }
+ const selected=thumbTiles[cur];
+ if(activeThumb!==selected){
+  activeThumb?.classList.remove('on');activeThumb?.removeAttribute('aria-current');
+  selected?.classList.add('on');selected?.setAttribute('aria-current','page');activeThumb=selected
+ }
+}
+function refreshCurrentThumb(){const t=thumbTiles[cur];if(t?._visible)enqueueThumb(t)}
+
 function paper(c,bg){c.fillStyle='#fff';c.fillRect(0,0,W,H);c.strokeStyle='#d5dfee';c.lineWidth=1;c.beginPath();
  if(bg!=='plain')for(let y=40;y<H;y+=40){c.moveTo(0,y);c.lineTo(W,y)}
  if(bg==='grid')for(let x=40;x<W;x+=40){c.moveTo(x,0);c.lineTo(x,H)}c.stroke()}
@@ -171,12 +309,13 @@ function item(c,it){
    c.lineWidth=width(q);c.beginPath();c.moveTo(a[0],a[1]);c.quadraticCurveTo(q[0],q[1],m[0],m[1]);c.stroke();a=m}}
  c.restore()}
 function setup(c){const d=devicePixelRatio;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,base.width,base.height);c.setTransform(d*view.z,0,0,d*view.z,d*view.x,d*view.y)}
-function draw(){setup(bx);paper(bx,P().bg);P().items.forEach(i=>item(bx,i));over()}
+function draw(){setup(bx);paper(bx,P().bg);
+ if(P().pdf){const surface=screenPdf(P().pdf);if(surface)bx.drawImage(surface,0,0,W,H)}
+ P().items.forEach(i=>item(bx,i));over()}
 function over(){setup(lx);if(act&&act.it)item(lx,act.it);lx.strokeStyle='#2f55d4';lx.lineWidth=1.5/view.z;lx.setLineDash([6,4]);
  for(const i of sel){const b=box(i);lx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1])}
  if(act&&act.rect)lx.strokeRect(...act.rect);lx.setLineDash([])}
-function render(n,scale){const c=document.createElement('canvas');c.width=W*scale;c.height=H*scale;const x=c.getContext('2d');x.scale(scale,scale);paper(x,pages[n].bg);pages[n].items.forEach(i=>item(x,i));return c}
-function thumbs(){updatePageControls();updateBookmarkButton();$('side').replaceChildren(...pages.map((_,n)=>{const c=render(n,.1);c.className=n===cur?'on':'';c.title='Page '+(n+1);c.onclick=()=>go(n);return c}))}
+function render(n,scale,surface=null){const c=document.createElement('canvas');c.width=W*scale;c.height=H*scale;const x=c.getContext('2d');x.scale(scale,scale);paper(x,pages[n].bg);if(surface)x.drawImage(surface,0,0,W,H);pages[n].items.forEach(i=>item(x,i));return c}
 
 // ---------- geometry ----------
 function box(i){if(i.t==='img')return[i.x,i.y,i.x+i.w,i.y+i.h];
@@ -197,7 +336,7 @@ function shape(t,a,b){const[x,y]=a,[u,v]=b,q=(x,y)=>[x,y,.5];
 // ---------- history and saving ----------
 function mark(){undos.push([P(),P().items.slice()]);if(undos.length>100)undos.shift();redos=[]}
 function step(from,to){const s=from.pop();if(!s)return;to.push([s[0],s[0].items.slice()]);s[0].items=s[1];cur=Math.max(0,pages.indexOf(s[0]));sel=[];done()}
-function done(){draw();thumbs();setSaveStatus(canSave?'Changes pending…':'Autosave unavailable · Export a backup');clearTimeout(timer);timer=setTimeout(save,500)}
+function done(){draw();thumbs();refreshCurrentThumb();setSaveStatus(canSave?'Changes pending…':'Autosave unavailable · Export a backup');clearTimeout(timer);timer=setTimeout(save,500)}
 function persist(){
  return new Promise((resolve,reject)=>{
   if(!canSave){reject(new Error('Browser storage unavailable'));return}
@@ -214,7 +353,7 @@ function save(){
 }
 function setSaveStatus(t){$('status').textContent=t}
 
-function go(n){cur=n;sel=[];draw();thumbs()}
+function go(n){cur=n;sel=[];draw();thumbs();scheduleLegacyMigration()}
 
 // ---------- pointer ----------
 const pos=e=>{const r=live.getBoundingClientRect();return[(e.clientX-r.left-view.x)/view.z,(e.clientY-r.top-view.y)/view.z,e.pointerType==='pen'&&e.pressure?e.pressure:.5]};
@@ -261,25 +400,27 @@ async function addImage(f){const src=await read(f,'readAsDataURL'),i=img(src);aw
  mark();const it={t:'img',src,x:100,y:80,w:i.width*k,h:i.height*k};P().items.push(it);sel=[it];pick('select');done()}
 async function addPdf(f){
  if(typeof pdfjsLib==='undefined')throw new Error('PDF library unavailable');
+ if(!canSave)throw new Error('Browser storage is required for large PDFs');
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
- const doc=await pdfjsLib.getDocument({data:await read(f,'readAsArrayBuffer')}).promise, imported=[];
- for(let n=1;n<=doc.numPages;n++){say('Importing page '+n+' of '+doc.numPages);
-  const pg=await doc.getPage(n),v=pg.getViewport({scale:1}),k=Math.min(W/v.width,H/v.height),vp=pg.getViewport({scale:k}),c=document.createElement('canvas');
-  c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
-  imported.push({bg:'plain',items:[{t:'img',lock:1,src:c.toDataURL('image/jpeg',.9),x:(W-vp.width)/2,y:(H-vp.height)/2,w:vp.width,h:vp.height}]})
- }
- if(canSave)await persist();else if(!confirm('Browser saving is unavailable. Export your current board before opening this PDF. Continue?')){say('Import cancelled');return}clearTimeout(timer);
- pages=imported;cur=0;sourceName=f.name.replace(/\.pdf$/i,'');boardId=globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2);
- folderBinding=null;undos=[];redos=[];sel=[];go(0);done();
- folderMessage('Choose the folder containing '+f.name+' to enable folder backup');
- say('PDF imported · Choose folder to save alongside it');
+ say('Reading PDF…');
+ const doc=await pdfjsLib.getDocument({data:await read(f,'readAsArrayBuffer')}).promise;
+ const id=studyUid();
+ await assetPut('pdf:'+id,f.slice(0,f.size,'application/pdf'));
+ const count=doc.numPages;await doc.destroy();
+ await persist();clearTimeout(timer);
+ pages=Array.from({length:count},(_,n)=>({bg:'plain',items:[],pdf:{id,n:n+1}}));
+ cur=0;sourceName=f.name.replace(/\.pdf$/i,'');boardId=id;folderBinding=null;undos=[];redos=[];sel=[];
+ if(importFolderTarget){studyState.subjects[id]=importFolderTarget;await studyWrite()}
+ go(0);done();folderMessage('Choose the folder containing '+f.name+' to enable folder backup');
+ say('PDF ready · Pages load as you open them');
 }
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  try{if(/\.pptx?$/i.test(f.name))say('Save the PPT as PDF first (PowerPoint or Keynote: File, Export), then import the PDF.');
   else if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){await addPdf(f)}
   else if(/\.json$/i.test(f.name)){const d=JSON.parse(await read(f,'readAsText'));if(!Array.isArray(d.pages)||!d.pages.length||!d.pages.every(p=>p&&Array.isArray(p.items)&&['lines','grid','plain'].includes(p.bg)))throw 0;
-  if(confirm('Restore this backup? This replaces the current board. Export your current board first if needed.')){pages=d.pages;restoreStudy(d.study);undos=[];redos=[];go(0);done();say('Backup restored')}}
-  else await addImage(f)}catch(x){say('Could not open that file. Try a PDF, an image or an Inkboard backup.')}};
+  if(confirm('Restore this backup? This replaces the current board. Export your current board first if needed.')){await restoreFolderBundle(d);await restorePdfAssets(d);pages=d.pages;restoreStudy(d.study);undos=[];redos=[];go(0);done();say('Backup restored')}}
+  else await addImage(f)}catch(x){say('Could not open file: '+(x.message||'Invalid file'))}finally{importFolderTarget=null;$('file').accept='image/*,application/pdf,.json,.ppt,.pptx'}};
+$('file').addEventListener('cancel',()=>{importFolderTarget=null;$('file').accept='image/*,application/pdf,.json,.ppt,.pptx'});
 
 // ---------- export ----------
 async function out(filename,data){
@@ -288,10 +429,9 @@ async function out(filename,data){
  say('Download requested: '+filename);
  }catch(e){say('Could not export: '+e.message)}}
 
-const blob=(type)=>new Promise(ok=>render(cur,1.5).toBlob(ok,type,.92));
-async function readyImages(){
- const sources=[...new Set(pages.flatMap(p=>p.items.filter(i=>i.t==='img').map(i=>i.src)))];
- await Promise.all(sources.map(src=>img(src).decode()));
+async function blob(type){
+ const canvas=await prepareRender(cur,1.5);
+ return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Could not export image')),type,.92))
 }
 async function makePdf(){
  // Embed each rendered page as a JPEG in a self contained PDF.
@@ -302,7 +442,7 @@ async function makePdf(){
  obj(1,['<< /Type /Catalog /Pages 2 0 R >>']);
  obj(2,['<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,n)=>(3+n*3)+' 0 R').join(' ')+'] >>']);
  for(let n=0;n<pages.length;n++){
-  const canvas=render(n,1.5),jpeg=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Could not render page')),'image/jpeg',.92));
+  const canvas=await prepareRender(n,1.5),jpeg=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Could not render page')),'image/jpeg',.92));
   const bytes=new Uint8Array(await jpeg.arrayBuffer()),id=3+n*3;
   obj(id,['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 800 500] /Resources << /XObject << /Im0 '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>']);
   obj(id+1,['<< /Type /XObject /Subtype /Image /Width '+canvas.width+' /Height '+canvas.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n',bytes,'\nendstream']);
@@ -314,18 +454,18 @@ async function makePdf(){
  put('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
  return new Blob(chunks,{type:'application/pdf'});
 }
-async function exportAs(t){say('Preparing file');await readyImages();
+async function exportAs(t){say('Preparing file');
  if(t==='PNG')out(`page-${cur+1}.png`,await blob('image/png'));
  if(t==='JPG')out(`page-${cur+1}.jpg`,await blob('image/jpeg'));
- if(t==='Backup')out(sourceName+'-inkboard-backup.json',new Blob([JSON.stringify({pages,study:studySnapshot()})],{type:'application/json'}));
+ if(t==='Backup')out(sourceName+'-inkboard-backup.json',new Blob([JSON.stringify(await portableData())],{type:'application/json'}));
  if(t==='PDF')out(sourceName+'-annotated.pdf',await makePdf());}
 
 // ---------- local folder storage ----------
 function folderMessage(message){$('folderStatus').textContent=message}
-function storeBinding(binding){
+function storeBinding(binding,id=boardId){
  return new Promise((resolve,reject)=>{
   if(!db){reject(new Error('Browser storage unavailable'));return}
-  const tx=db.transaction('s','readwrite');tx.objectStore('s').put(binding,'folder:'+boardId);
+  const tx=db.transaction('s','readwrite');tx.objectStore('s').put(binding,'folder:'+id);
   tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||new Error('Could not remember folder'));
  })}
 async function permission(handle,request=false){
@@ -337,15 +477,38 @@ async function writeFolder(handle,name,data){
  const file=await handle.getFileHandle(name,{create:true}),stream=await file.createWritable();
  try{await stream.write(data);await stream.close()}catch(e){try{await stream.abort()}catch(_){}throw e}
 }
-function backupBlob(){return new Blob([JSON.stringify({pages,study:studySnapshot()})],{type:'application/json'})}
-function queueFolderBackup(){
- const binding=folderBinding;if(!binding)return;
- const data=backupBlob();
+const backupTimers=new Map();
+function backupSnapshot(){
+ return {boardId,pages:pages.map(p=>({...p,items:p.items.map(i=>({...i}))})),study:studySnapshot()}
+}
+function enqueueFolderBackup(binding,snapshot){
  folderQueue=folderQueue.catch(()=>{}).then(async()=>{
   if(!await permission(binding.handle)){folderMessage('Folder access needs permission · Click Reconnect folder');return}
-  await writeFolder(binding.handle,binding.stem+'-inkboard-backup.json',data);
-  folderMessage('Folder backup saved in '+binding.handle.name+' · '+binding.stem+'-inkboard-backup.json');
+  const refs=folderAssetRefs(snapshot),signature=JSON.stringify(refs);
+  const manifest={pages:snapshot.pages,study:snapshot.study};
+  if(refs.pdfs.length||refs.images.length){
+   const name=binding.assetFile||binding.stem+'-assets-'+studyUid()+'.json';
+   if(binding.assetSignature!==signature||!await exists(binding.handle,name)){
+    await writeFolder(binding.handle,name,await makeFolderAssets(refs));
+    binding.assetFile=name;binding.assetSignature=signature;await storeBinding(binding,snapshot.boardId);
+   }
+   manifest.assetsFile=name;
+  }
+  await writeFolder(binding.handle,binding.stem+'-inkboard-backup.json',new Blob([JSON.stringify(manifest)],{type:'application/json'}));
+  folderMessage('Folder backup saved in '+binding.handle.name+' · Keep the backup and its assets file together');
  }).catch(e=>folderMessage('Folder backup failed · '+e.message+' · Use Export for a download'));
+ return folderQueue
+}
+function queueFolderBackup(){
+ const binding=folderBinding;if(!binding||migrationActive.has(boardId))return;
+ const id=boardId;clearTimeout(backupTimers.get(id));
+ const snapshot=backupSnapshot();
+ backupTimers.set(id,setTimeout(()=>{backupTimers.delete(id);enqueueFolderBackup(binding,snapshot)},15000));
+}
+function flushFolderBackup(){
+ if(!folderBinding)return folderQueue;
+ clearTimeout(backupTimers.get(boardId));backupTimers.delete(boardId);
+ return enqueueFolderBackup(folderBinding,backupSnapshot())
 }
 async function exists(handle,name){
  try{await handle.getFileHandle(name);return true}catch(e){if(e.name==='NotFoundError')return false;throw e}
@@ -367,13 +530,13 @@ async function exportFolder(){
   if(!b){b=await chooseFolder();if(!b){folderMessage('No folder connected · Use Export → PDF to download and move it to your folder.');return}}
   else if(!await permission(b.handle,true))throw new Error('Folder permission was denied');
   folderMessage('Preparing PDF for '+b.handle.name+'…');
-  await readyImages();const pdf=await makePdf();
+  const pdf=await makePdf();
   await folderQueue;await writeFolder(b.handle,b.stem+'-annotated.pdf',pdf);
-  queueFolderBackup();await folderQueue;
+  await flushFolderBackup();
   folderMessage('PDF saved in '+b.handle.name+' · '+b.stem+'-annotated.pdf');
  }catch(e){
   folderMessage('Folder export failed · '+e.message+' · Preparing a download instead');
-  try{await readyImages();await out(sourceName+'-annotated.pdf',await makePdf())}
+  try{await out(sourceName+'-annotated.pdf',await makePdf())}
   catch(err){folderMessage('PDF export failed · '+err.message)}
  }
 }
@@ -448,7 +611,7 @@ ctl('<label>Smooth <input type="range" min="0" max="80" value="45"></label>',()=
 const pr=add('Pressure',()=>{press=!press;pr.classList.toggle('on',press)});pr.classList.add('on');
 add('Undo',()=>step(undos,redos));add('Redo',()=>step(redos,undos));
 add('Copy',()=>{clip=sel.slice();say(clip.length?'Copied':'Select something first')});add('Paste',()=>paste(clip));add('Delete',del);add('Bigger',()=>scale(1.15));add('Smaller',()=>scale(.87));
-add('New page',()=>addPage(blank(P().bg)));add('Copy page',()=>addPage({bg:P().bg,items:P().items.slice()}));add('Page up',()=>movePage(-1));add('Page down',()=>movePage(1));add('Delete page',delPage);
+add('New page',()=>addPage(blank(P().bg)));add('Copy page',()=>addPage({...P(),studyId:undefined,items:P().items.slice()}));add('Page up',()=>movePage(-1));add('Page down',()=>movePage(1));add('Delete page',delPage);
 add('Paper',()=>{const b=['lines','grid','plain'];P().bg=b[(b.indexOf(P().bg)+1)%3];done()},'Lines, grid or plain');
 add('Fit',fit);add('Zoom +',()=>zoom(1.2));add('Zoom −',()=>zoom(.83));
 add('Import / Restore',()=>$('file').click());
@@ -471,7 +634,7 @@ addEventListener('paste',e=>{if(e.target.tagName==='TEXTAREA')return;const f=[..
 
 function updatePageControls(){
  $('pageLabel').textContent=(cur+1)+' / '+pages.length;
- $('prevPage').disabled=cur===0;$('nextPage').disabled=cur===pages.length-1;
+ $('prevPage').disabled=cur===0;$('nextPage').disabled=cur===pages.length-1;$('jumpPage').max=pages.length;
 }
 function updatePreview(){
  const ctx=$('preview').getContext('2d');ctx.clearRect(0,0,168,56);
@@ -488,7 +651,10 @@ for(const c of ['#14213d','#3157d5','#d83b45','#15805d','#7c45c4','#ed9b24','#ff
 inkInput.addEventListener('input',updatePreview);
 document.querySelector('input[aria-label="Thickness"]').addEventListener('input',updatePreview);
 stylePicker.addEventListener('change',updatePreview);
-$('prevPage').onclick=()=>{if(cur>0)go(cur-1)};
+$('jumpPage').onkeydown=e=>{if(e.key==='Enter'){
+  const n=Number(e.target.value);if(Number.isInteger(n)&&n>=1&&n<=pages.length){go(n-1);thumbTiles[n-1]?.scrollIntoView({block:'nearest'});e.target.value='';e.target.blur()}
+ }};
+ $('prevPage').onclick=()=>{if(cur>0)go(cur-1)};
 $('nextPage').onclick=()=>{if(cur<pages.length-1)go(cur+1)};
 $('focusMode').onclick=()=>{
  const on=document.body.classList.toggle('focusMode');$('focusMode').textContent=on?'Exit focus':'Focus';$('focusMode').setAttribute('aria-pressed',String(on))
@@ -532,7 +698,7 @@ updatePreview();updatePageControls();
 
 
 // ---------- study workspace ----------
-const studyEmpty=()=>({subjects:{},bookmarks:[],cards:[],sessions:[],clock:null});
+const studyEmpty=()=>({subjects:{},folders:[],bookmarks:[],cards:[],sessions:[],clock:null});
 let studyState=studyEmpty(),studyReady=false,studyDialog=null,studyTab='Library';
 const studyUid=()=>globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2);
 function studyPageId(p){return p.studyId||(p.studyId=studyUid())}
@@ -623,6 +789,13 @@ async function studyDeleteBoard(id,name){
  if(studyState.clock?.board===id){studyState.clock=null;studyTick()}
  await new Promise((resolve,reject)=>{
   const tx=db.transaction('s','readwrite'),store=tx.objectStore('s');
+  const target=records.find(r=>r.boardId===id);
+  const otherPdfIds=new Set(records.filter(r=>r.boardId!==id).flatMap(r=>r.pages.filter(p=>p.pdf).map(p=>p.pdf.id)));
+  const otherImages=new Set(records.filter(r=>r.boardId!==id).flatMap(r=>r.pages.flatMap(p=>p.items.filter(i=>i.t==='img').map(i=>i.src))));
+  for(const p of target?.pages||[]){
+   if(p.pdf&&!otherPdfIds.has(p.pdf.id)){store.delete('pdf:'+p.pdf.id);pdfDocs.delete(p.pdf.id)}
+   for(const i of p.items)if(i.t==='img'&&i.src.startsWith('asset:')&&!otherImages.has(i.src))store.delete(i.src.slice(6));
+  }
   store.delete('board:'+id);store.delete('folder:'+id);store.put(studyState,'study:meta');
   if(wasCurrent){
    const data={pages,cur,sourceName,boardId,updated:Date.now()};
@@ -670,34 +843,91 @@ function studyField(label,placeholder,type='text'){
  const wrap=studyNode('label',label, 'studyField'),input=studyNode('input');
  input.type=type;input.placeholder=placeholder;wrap.append(input);return [wrap,input];
 }
+
+let libraryPath=[];
+function folderPaths(records){
+ const paths=new Set(studyState.folders||[]);
+ for(const r of records){const s=studyState.subjects[r.boardId];if(s&&s!=='Unsorted')paths.add(s)}
+ for(const path of [...paths]){
+  const parts=path.split('/').filter(Boolean);
+  for(let n=1;n<=parts.length;n++)paths.add(parts.slice(0,n).join('/'));
+ }
+ return [...paths].filter(Boolean).sort((a,b)=>a.localeCompare(b));
+}
+function folderName(value){
+ const name=value.trim();return name&&name!=='Unsorted'&&!name.includes('/')?name:'';
+}
 async function renderLibrary(body){
- studyIntro(body,'Your study boards','A board is one notebook or PDF. Put boards under a subject to keep them together.');
- const form=studyNode('form',undefined,'studyForm');
- const [nw,name]=studyField('1. Board name','e.g. Arrays notes');
- const [sw,subject]=studyField('2. Subject','e.g. DSA');
- const create=studyNode('button','Create board');create.type='submit';
- form.append(nw,sw,create);
- form.onsubmit=async e=>{e.preventDefault();if(!name.value.trim()){name.focus();return}
-  create.disabled=true;try{await studyNewBoard(name.value,subject.value)}catch(err){say(err.message)}finally{create.disabled=false}
+ const records=await studyLibrary();if(!body.isConnected)return;
+ const paths=folderPaths(records),path=libraryPath.join('/');
+ const crumb=studyNode('nav',undefined,'libraryCrumbs');crumb.setAttribute('aria-label','Library folders');
+ crumb.append(studyButton('Library',()=>{libraryPath=[];studyRender()}));
+ libraryPath.forEach((name,n)=>crumb.append(studyNode('span','›'),studyButton(name,()=>{libraryPath=libraryPath.slice(0,n+1);studyRender()})));
+ body.append(crumb);
+ studyIntro(body,path?libraryPath.at(-1):'Your library','Open a folder to browse its notebooks. Use New folder or New notebook to add something here.');
+ const actions=studyNode('div',undefined,'studyActions');
+ const formArea=studyNode('div',undefined,'libraryFormArea');
+ const showForm=kind=>{
+  formArea.replaceChildren();
+  const form=studyNode('form',undefined,'studyForm'),[field,input]=studyField(kind==='folder'?'Folder name':'Notebook name',kind==='folder'?'e.g. DSA':'e.g. Arrays');
+  const submit=studyNode('button',kind==='folder'?'Create folder':'Create notebook');submit.type='submit';
+  form.append(field,submit,studyButton('Cancel',()=>formArea.replaceChildren()));
+  form.onsubmit=async e=>{
+   e.preventDefault();const name=folderName(input.value);
+   if(!name){input.setCustomValidity('Enter a name without /');input.reportValidity();return}
+   input.setCustomValidity('');submit.disabled=true;
+   try{
+    if(kind==='folder'){
+     const next=[...libraryPath,name].join('/');
+     if(paths.some(p=>p.toLowerCase()===next.toLowerCase())){input.setCustomValidity('Folder already exists');input.reportValidity();return}
+     studyState.folders=[...new Set([...(studyState.folders||[]),next])];await studyWrite();studyRender();
+    }else await studyNewBoard(name,path);
+   }catch(err){say(err.message)}finally{submit.disabled=false}
+  };
+  input.oninput=()=>input.setCustomValidity('');formArea.append(form);input.focus()
  };
- body.append(form,studyNode('h3','Saved boards'));
- const list=studyNode('div');body.append(list);
- try{const records=await studyLibrary();if(!list.isConnected)return;
-  const groups=new Map();
-  for(const r of records){const subject=studyState.subjects[r.boardId]||'Unsorted';if(!groups.has(subject))groups.set(subject,[]);groups.get(subject).push(r)}
-  for(const [subject,rows] of groups){
-   const group=studyNode('details',undefined,'subjectGroup');group.open=true;group.append(studyNode('summary',subject+' · '+rows.length+' '+(rows.length===1?'board':'boards')));list.append(group);
-   for(const r of rows){
-    const row=studyRow(r.sourceName,r.pages.length+' pages'+(r.boardId===boardId?' · Open now':''),[
-     studyButton(r.boardId===boardId?'Return':'Open',()=>studyOpen(r.boardId,r.cur||0))
-    ]);
-    const details=studyNode('details'),summary=studyNode('summary','Move subject');details.append(summary);
-    const input=studyNode('input');input.value=subject;input.setAttribute('aria-label','Subject for '+r.sourceName);
-    details.append(input,studyButton('Save subject',async()=>{studyState.subjects[r.boardId]=input.value.trim()||'Unsorted';await studyWrite();studyRender()}));
-    row.append(details,studyButton('Delete',()=>studyDeleteBoard(r.boardId,r.sourceName)));group.append(row)
-   }
+ actions.append(studyButton('+ New folder',()=>showForm('folder')),studyButton('+ New notebook',()=>showForm('notebook')),
+  studyButton('Import PDF here',()=>{importFolderTarget=path||null;studyClose();$('file').accept='application/pdf,.pdf';$('file').click()}));
+ body.append(actions,formArea);
+ const [searchField,search]=studyField('Find in library','Search folders and notebooks','search');body.append(searchField);
+ const grid=studyNode('div',undefined,'libraryGrid');body.append(grid);
+ function moveControls(record){
+  const details=studyNode('details'),summary=studyNode('summary','Move');details.append(summary);
+  const select=studyNode('select');select.setAttribute('aria-label','Destination folder');
+  for(const p of ['',...paths]){
+   const opt=studyNode('option',p||'Library root');opt.value=p;select.append(opt)
   }
- }catch(e){list.append(studyNode('p','Could not load boards.'))}
+  select.value=studyState.subjects[record.boardId]||'';
+  if(!paths.includes(select.value))select.value='';
+  details.append(select,studyButton('Move here',async()=>{
+   studyState.subjects[record.boardId]=select.value||'Unsorted';await studyWrite();studyRender()
+  }),studyButton('Delete notebook',()=>studyDeleteBoard(record.boardId,record.sourceName)));
+  return details
+ }
+ function paint(){
+  grid.replaceChildren();const q=search.value.trim().toLowerCase(),prefix=path?path+'/':'';
+  const folders=q?paths.filter(p=>p.toLowerCase().includes(q)):paths.filter(p=>p.startsWith(prefix)&&p!==path&&!p.slice(prefix.length).includes('/'));
+  const boards=records.filter(r=>{
+   const folder=studyState.subjects[r.boardId]||'';
+   const normalized=folder==='Unsorted'?'':folder;
+   return q?(r.sourceName+' '+normalized).toLowerCase().includes(q):normalized===path
+  });
+  for(const p of folders){
+   const count=records.filter(r=>{const f=studyState.subjects[r.boardId]||'';return f===p||f.startsWith(p+'/')}).length;
+   const b=studyButton('',()=>{libraryPath=p.split('/');studyRender()});b.className='libraryCard folderCard';
+   b.append(studyNode('span','📁','coverIcon'),studyNode('strong',p.split('/').at(-1)),studyNode('small',count+' '+(count===1?'notebook':'notebooks')+(q?' · '+p:'')));grid.append(b)
+  }
+  for(const r of boards){
+   const card=studyNode('article',undefined,'libraryCard notebookCard');
+   const open=studyButton('',()=>studyOpen(r.boardId,r.cur||0));open.className='notebookOpen';
+   const cover=studyNode('span','▤','notebookCover');let hash=0;for(const ch of r.sourceName)hash=(hash*31+ch.charCodeAt(0))>>>0;
+   cover.style.setProperty('--cover',['#4568d7','#25866b','#a14e83','#a7632d','#6655b5'][hash%5]);
+   open.append(cover,studyNode('strong',r.sourceName),studyNode('small',r.pages.length+' pages'+(r.boardId===boardId?' · Open now':'')+(q?' · '+(studyState.subjects[r.boardId]||'Library root'):'')));
+   card.append(open,moveControls(r));grid.append(card)
+  }
+  if(!folders.length&&!boards.length)grid.append(studyNode('p',q?'No matches.':'This folder is empty. Add a notebook or subfolder above.'));
+ }
+ search.oninput=paint;paint();
 }
 
 async function toggleBookmark(){
@@ -868,10 +1098,105 @@ async function renderDashboard(body){
  if(!studyState.sessions.length)body.append(studyNode('p','Finish a focus session to log study time.'));
 }
 $('studyButton').onclick=()=>studyOpenPanel();
+$('libraryButton').onclick=()=>studyOpenPanel('Library');
 $('quickCards').onclick=()=>{cardMode='review';reviewRevealed=false;studyOpenPanel('Flashcards')};
 $('bookmarkPage').onclick=toggleBookmark;
 $('studyClock').onclick=()=>studyOpenPanel('Focus timer');
 setInterval(studyTick,1000);
+
+
+
+function folderAssetRefs(snapshot){
+ const pdfs=[...new Set(snapshot.pages.filter(p=>p.pdf).map(p=>p.pdf.id))].sort();
+ const images=[...new Set(snapshot.pages.flatMap(p=>p.items.filter(i=>i.t==='img'&&i.src.startsWith('asset:')).map(i=>i.src)))].sort();
+ return {pdfs,images}
+}
+async function makeFolderAssets(refs){
+ const parts=['{"images":{'];let count=0;
+ for(const src of refs.images){
+  if(count++)parts.push(',');
+  parts.push(JSON.stringify(src),':',JSON.stringify(await assetGet(src.slice(6))));
+  if(count%8===0)await new Promise(r=>setTimeout(r,0));
+ }
+ parts.push('},"pdfAssets":{');count=0;
+ for(const id of refs.pdfs){
+  if(count++)parts.push(',');
+  parts.push(JSON.stringify(id),':',JSON.stringify(await read(await assetGet('pdf:'+id),'readAsDataURL')));
+ }
+ parts.push('}}');return new Blob(parts,{type:'application/json'})
+}
+async function restoreFolderBundle(data){
+ if(!data.assetsFile)return;
+ const file=await new Promise((resolve,reject)=>{
+  const d=document.createElement('dialog'),p=document.createElement('p'),input=document.createElement('input'),cancel=document.createElement('button');
+  p.textContent='Select the companion file '+data.assetsFile+' to restore this backup.';
+  input.type='file';input.accept='.json,application/json';cancel.textContent='Cancel';
+  const close=()=>{d.close();d.remove()};
+  input.onchange=()=>{const f=input.files[0];if(f){close();resolve(f)}};
+  cancel.onclick=()=>{close();reject(new Error('Restore cancelled'))};
+  d.oncancel=()=>{d.remove();reject(new Error('Restore cancelled'))};
+  d.append(p,input,cancel);document.body.append(d);d.showModal()
+ });
+ const bundle=JSON.parse(await read(file,'readAsText')),map=new Map();
+ for(const [old,value] of Object.entries(bundle.images||{})){
+  if(typeof value!=='string'||!value.startsWith('data:image/'))throw new Error('Invalid image asset');
+  const key='image:'+studyUid();await assetPut(key,value);map.set(old,'asset:'+key);
+ }
+ for(const p of data.pages)for(const it of p.items){
+  if(it.t==='img'&&it.src.startsWith('asset:')){
+   if(!map.has(it.src))throw new Error('Missing image in companion file');
+   it.src=map.get(it.src)
+  }
+ }
+ data.pdfAssets=bundle.pdfAssets||{};
+}
+
+// ---------- portable backups and legacy migration ----------
+async function portableData(source=pages,study=studySnapshot()){
+ const copy=source.map(p=>({...p,items:p.items.map(i=>({...i}))})),pdfAssets={};
+ const ids=[...new Set(copy.filter(p=>p.pdf).map(p=>p.pdf.id))];
+ for(const id of ids){const file=await assetGet('pdf:'+id);pdfAssets[id]=await read(file,'readAsDataURL')}
+ for(const p of copy)for(const it of p.items){
+  if(it.t==='img'&&it.src.startsWith('asset:'))it.src=await assetGet(it.src.slice(6));
+ }
+ return {pages:copy,study,...(ids.length?{pdfAssets}:{})}
+}
+async function restorePdfAssets(data){
+ if(!data.pdfAssets)return;
+ const ids=new Map();
+ for(const p of data.pages){
+  if(!p.pdf||ids.has(p.pdf.id))continue;
+  const old=p.pdf.id,encoded=data.pdfAssets[old];
+  if(typeof encoded!=='string'||!encoded.startsWith('data:application/pdf'))throw new Error('Missing PDF source');
+  const file=await (await fetch(encoded)).blob(),id=studyUid();
+  await assetPut('pdf:'+id,file);ids.set(old,id)
+ }
+ for(const p of data.pages)if(p.pdf)p.pdf={...p.pdf,id:ids.get(p.pdf.id)};
+}
+const migratedBoards=new Set(),migrationActive=new Set();
+function scheduleLegacyMigration(){
+ if(!canSave||pages.length<40||migratedBoards.has(boardId))return;
+ const id=boardId,original=pages;
+ migratedBoards.add(id);migrationActive.add(id);
+ const idle=window.requestIdleCallback?(fn=>window.requestIdleCallback(fn,{timeout:1000})):(fn=>setTimeout(fn,40));
+ idle(async()=>{
+  try{
+   let changed=false;
+   for(const p of original){
+    if(boardId!==id)return;
+    for(const it of p.items){
+     if(it.t!=='img'||!it.lock||!it.src.startsWith('data:image/'))continue;
+     const src=it.src,key='image:'+id+':'+studyUid();
+     await assetPut(key,src);
+     if(boardId!==id)return;
+     if(it.src===src){it.src='asset:'+key;changed=true}
+     await new Promise(resolve=>setTimeout(resolve,0));
+    }
+   }
+   if(changed&&boardId===id){await persist();setSaveStatus('Large board optimized and saved');thumbTiles.filter(t=>t._visible).forEach(enqueueThumb);queueFolderBackup()}
+  }catch(e){migratedBoards.delete(id);setSaveStatus('Optimization paused · Your original board is still saved')}finally{migrationActive.delete(id);if(boardId===id)queueFolderBackup()}
+ });
+}
 
 new ResizeObserver(()=>{for(const c of[base,live]){c.width=c.clientWidth*devicePixelRatio;c.height=c.clientHeight*devicePixelRatio}fit()}).observe($('stage'));
 pick('pen');thumbs();

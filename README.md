@@ -10,7 +10,7 @@ Use the pen style menu for standard pen, marker, brush, fountain pen and pencil.
 
 ## Study workspace
 
-Open **Study workspace** to organize boards by subject, bookmark pages, search board names and typed notes, review flashcards, run a focus timer and view your study dashboard.
+Open **Library** to create folders and subfolders, browse notebooks, move them between folders, or import a PDF directly into the current folder. Use Study workspace for bookmarks, search, flashcards, the focus timer and dashboard.
 
 Flashcards and study activity are saved in browser storage. JSON backups include the current board's study data. Search does not recognize handwriting or text inside imported PDF images.
 
@@ -18,11 +18,11 @@ Flashcards and study activity are saved in browser storage. JSON backups include
 
 Inkboard automatically stores boards in the browser's IndexedDB for the current browser profile and file location. Browser storage can be cleared, so export JSON backups regularly.
 
-In a browser that supports folder access, click **Choose folder** and select the folder containing your PDF. Inkboard writes an editable JSON backup there while permission is available. Click **Export to folder** to write the annotated PDF. Use **Reconnect folder** if permission is required again.
+In a browser that supports folder access, click **Choose folder** and select the folder containing your PDF. Inkboard writes an editable JSON backup there while permission is available. For boards with stored PDF or image assets, keep the companion assets JSON file beside the backup and select it when restoring. Click **Export to folder** to write the annotated PDF. Use **Reconnect folder** if permission is required again.
 
 Alternatively, use **Export** to download a PDF, PNG, JPG or JSON backup. PDF export includes all pages. PNG and JPG export the current page.
 
-Folder access depends on browser support and permission. A PDF import currently loads PDF.js from a CDN and requires internet access. PDF export runs locally.
+Folder access depends on browser support and permission. PDF import and rendering use PDF.js from a CDN and require internet access. Pages and thumbnails load on demand. PDF export runs locally.
 
 ## macOS launcher
 
