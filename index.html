@@ -155,7 +155,7 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
   <select id="textFont" aria-label="Text font" title="Text font"><option value="system-ui">System</option><option value="Arial, sans-serif">Arial</option><option value="Georgia, serif">Georgia</option><option value="'Courier New', monospace">Courier</option><option value="'Trebuchet MS', sans-serif">Trebuchet</option></select>
   <input id="textSize" type="number" min="8" max="120" step="1" value="24" aria-label="Text size in pixels" title="Text size">
   <button id="textBold" aria-pressed="false" title="Bold">B</button><button id="textUnderline" aria-pressed="false" title="Underline"><u>U</u></button>
-  <span aria-label="Select and drag text to move">Drag to move</span>
+  <span aria-label="Click text to edit or drag it to move">Click to edit · drag to move</span>
  </div>
  <button id="toggleThumbnails" aria-controls="side" aria-expanded="false">Show pages</button>
  <div id="pageControls"><button id="prevPage" title="Previous page" aria-label="Previous page">‹</button><span id="pageLabel"></span><input id="jumpPage" type="number" min="1" aria-label="Jump to page" title="Enter a page number and press Enter" placeholder="Page"><button id="nextPage" title="Next page" aria-label="Next page">›</button></div>
@@ -439,7 +439,8 @@ live.onpointerdown=e=>{if(e.button>1)return;e.preventDefault();live.setPointerCa
  if(tool==='hand'||e.button===1){act={pan:[e.clientX-view.x,e.clientY-view.y]};return}
  if(tool==='text'){
   const existing=[...P().items].reverse().find(i=>i.t==='text'&&!i.lock&&inside(box(i),p[0],p[1]));
-  write(p,existing||null);return
+  if(existing){sel=[existing];refreshTextControls();act={move:p,textEdit:existing,textStart:p,textMoved:false};over();return}
+  write(p);return
  }
  if(tool==='erase'){mark();act={erase:1};erase(p);return}
  if(tool==='select'){if(sel.some(i=>inside(box(i),p[0],p[1]))){mark();act={move:p}}else{const h=[...P().items].reverse().find(i=>!i.lock&&touches(i,p[0],p[1]));sel=h?[h]:[];if(h){mark();act={move:p}}else act={from:p,rect:[p[0],p[1],0,0]}}over();return}
@@ -447,7 +448,11 @@ live.onpointerdown=e=>{if(e.button>1)return;e.preventDefault();live.setPointerCa
 live.onpointermove=e=>{if(!act)return;const p=pos(e);
  if(act.pan){view.x=e.clientX-act.pan[0];view.y=e.clientY-act.pan[1];draw();return}
  if(act.erase){erase(p);return}
- if(act.move){const dx=p[0]-act.move[0],dy=p[1]-act.move[1];act.move=p;replace(i=>change(i,dx,dy));draw();return}
+ if(act.move){
+  if(act.textEdit&&!act.textMoved&&Math.hypot(p[0]-act.textStart[0],p[1]-act.textStart[1])<5/view.z)return;
+  if(act.textEdit&&!act.textMoved){mark();act.textMoved=true}
+  const dx=p[0]-act.move[0],dy=p[1]-act.move[1];act.move=p;replace(i=>change(i,dx,dy));draw();return
+ }
  if(act.rect){act.rect=[act.from[0],act.from[1],p[0]-act.from[0],p[1]-act.from[1]]}
  else if(act.it.s)act.it.pts=shape(tool,act.from,p);
  else for(const ev of(e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e])){ // every tablet sample
@@ -455,6 +460,7 @@ live.onpointermove=e=>{if(!act)return;const p=pos(e);
   act.it.pts.push([l[0]+(q[0]-l[0])*k,l[1]+(q[1]-l[1])*k,l[2]+(q[2]-l[2])*.3])}
  over()};
 live.onpointerup=live.onpointercancel=e=>{if(!act)return;const a=act;act=null;
+ if(e.type==='pointerup'&&a.textEdit&&!a.textMoved){done();write(pos(e),a.textEdit);return}
  if(tool==='smart'&&a.it&&e.type==='pointerup'){const q=pos(e);a.it.pts.push(q)}
  if(a.it){
   if(tool==='smart'){
