@@ -14,7 +14,7 @@ Paste an image from the clipboard with **⌘V** or drag an image onto the board.
 
 - **Smart shape** cleans up roughly drawn circles, ovals, rectangles, triangles and straight lines when you lift the pen.
 - **Ink to text** opens a writing pad. You can also select ink on the board first. Write clear English lines with space between them, edit the recognized result, then insert it as text. Avoid doodles. The model can misread handwriting. The macOS app first tries Apple Vision locally. The first recognition may take a minute. If unavailable, the fallback downloads the [TrOCR model](https://huggingface.co/Xenova/trocr-small-handwritten) on first use. Accuracy varies.
-- **Lecture view** opens a YouTube player on the left. Paste a video link to play it in the panel. Use + and − to adjust the panel width. The macOS launcher starts a local player on port 48732 using Python 3. Videos that disallow embedding may still require Open in YouTube.
+- **Lecture view** opens a YouTube player on the left. Paste a video link to play it in the panel. Use + and − to adjust the panel width. The macOS launcher starts a local player on port 48732 using Python 3 when you open Inkboard. It does not start automatically at system login. Videos that disallow embedding may still require Open in YouTube.
 - The quick toolbar includes zoom out, fit and zoom in.
 
 ## Study workspace

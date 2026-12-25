@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 import subprocess
 import re
-import time
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -34,13 +33,10 @@ function onYouTubeIframeAPIReady(){
 }
 </script><script src="https://www.youtube.com/iframe_api" onerror="report('error','', 'network')"></script>
 </body></html>"""
-last_request = time.monotonic()
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        global last_request
-        last_request = time.monotonic()
         if urlsplit(self.path).path != '/recognize':
             self.send_error(404)
             return
@@ -66,8 +62,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def do_GET(self):
-        global last_request
-        last_request = time.monotonic()
         url = urlsplit(self.path)
         if url.path == '/health':
             body, mime, status = 'inkboard-lecture', 'text/plain', 200
@@ -102,7 +96,5 @@ if __name__ == '__main__':
         server = Server(('127.0.0.1', 48732), Handler)
     except OSError:
         raise SystemExit(0)
-    server.timeout = 60
     with server:
-        while time.monotonic() - last_request < 1800:
-            server.handle_request()
+        server.serve_forever(poll_interval=1)

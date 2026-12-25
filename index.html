@@ -1606,7 +1606,7 @@ $('lectureForm').onsubmit=async e=>{
   $('lectureFrame').src=lectureOrigin+'/player?v='+id
  }catch(err){
   $('lectureFrame').removeAttribute('src');$('lectureNow').textContent='Player unavailable';
-  $('lectureNotice').textContent='Open Inkboard from the updated macOS app to start the local lecture player.';
+  $('lectureNotice').textContent='Lecture player is offline. Open Inkboard.app once, or restart your Mac, then click Load again.';
   $('lectureExternal').hidden=false
  }
 };
