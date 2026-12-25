@@ -179,7 +179,7 @@ kbd{font:12px system-ui;background:var(--surface);border:1px solid var(--line);b
 const W=1600,H=1000,$=id=>document.getElementById(id),base=$('base'),live=$('live'),bx=base.getContext('2d'),lx=live.getContext('2d');
 let penStyle='pen';
 let pages=[blank()],cur=0,tool='pen',color='#14213d',size=3,smooth=.45,press=true,view={x:0,y:0,z:1};
-let textStyle={fontFamily:'Arial, sans-serif',f:24,bold:false,underline:false};
+let textStyle={fontFamily:'Arial, sans-serif',f:24,bold:false,underline:false},activeTextEditor=null;
 let sel=[],clip=[],undos=[],redos=[],act=null,canSave=false,timer,db;
 let folderBinding=null,sourceName='inkboard',boardId='default',folderQueue=Promise.resolve(),importFolderTarget=null;
 function blank(bg='lines'){return{bg,items:[]}}
@@ -389,7 +389,7 @@ function render(n,scale,surface=null){const c=document.createElement('canvas');c
 function box(i){if(i.t==='img')return[i.x,i.y,i.x+i.w,i.y+i.h];
  if(i.t==='text'){
   const lines=i.s.split('\n'),ctx=textMeasureContext;ctx.font=(i.bold?'bold ':'')+i.f+'px '+(i.fontFamily||'system-ui');
-  return[i.x,i.y,i.x+Math.max(1,...lines.map(line=>ctx.measureText(line).width)),i.y+lines.length*i.f*1.25]
+  return[i.x-8,i.y-6,i.x+Math.max(1,...lines.map(line=>ctx.measureText(line).width))+8,i.y+lines.length*i.f*1.25+6]
  }
  const xs=i.pts.map(q=>q[0]),ys=i.pts.map(q=>q[1]);return[Math.min(...xs)-4,Math.min(...ys)-4,Math.max(...xs)+4,Math.max(...ys)+4]}
 const textMeasureContext=document.createElement('canvas').getContext('2d');
@@ -437,7 +437,10 @@ function go(n){cur=n;sel=[];draw();thumbs();scheduleLegacyMigration()}
 const pos=e=>{const r=live.getBoundingClientRect();return[(e.clientX-r.left-view.x)/view.z,(e.clientY-r.top-view.y)/view.z,e.pointerType==='pen'&&e.pressure?e.pressure:.5]};
 live.onpointerdown=e=>{if(e.button>1)return;e.preventDefault();live.setPointerCapture(e.pointerId);const p=pos(e);
  if(tool==='hand'||e.button===1){act={pan:[e.clientX-view.x,e.clientY-view.y]};return}
- if(tool==='text'){write(p);return}
+ if(tool==='text'){
+  const existing=[...P().items].reverse().find(i=>i.t==='text'&&!i.lock&&inside(box(i),p[0],p[1]));
+  write(p,existing||null);return
+ }
  if(tool==='erase'){mark();act={erase:1};erase(p);return}
  if(tool==='select'){if(sel.some(i=>inside(box(i),p[0],p[1]))){mark();act={move:p}}else{const h=[...P().items].reverse().find(i=>!i.lock&&touches(i,p[0],p[1]));sel=h?[h]:[];if(h){mark();act={move:p}}else act={from:p,rect:[p[0],p[1],0,0]}}over();return}
  act={from:p,it:{pts:[p],c:color,w:size,hi:tool==='hi',style:tool==='pen'&&penStyle!=='pen'?penStyle:undefined,pr:press&&tool==='pen'&&e.pointerType==='pen',s:!['pen','hi','smart'].includes(tool)}};over()};
@@ -463,13 +466,35 @@ live.onpointerup=live.onpointercancel=e=>{if(!act)return;const a=act;act=null;
  }
  if(a.rect){const[x,y,w,h]=a.rect,r=[Math.min(x,x+w),Math.min(y,y+h),Math.max(x,x+w),Math.max(y,y+h)];sel=P().items.filter(i=>{const b=box(i);return!i.lock&&b[0]<r[2]&&b[2]>r[0]&&b[1]<r[3]&&b[3]>r[1]});refreshTextControls()}
  done()};
+live.ondblclick=e=>{
+ const p=pos(e),existing=[...P().items].reverse().find(i=>i.t==='text'&&!i.lock&&inside(box(i),p[0],p[1]));
+ if(existing){e.preventDefault();pick('text');sel=[existing];refreshTextControls();write(p,existing)}
+};
 function erase(p){const n=P().items.filter(i=>i.lock||!touches(i,p[0],p[1]));if(n.length<P().items.length){P().items=n;draw()}}
 function replace(fn){P().items=P().items.map(i=>{const k=sel.indexOf(i);return k<0?i:(sel[k]=fn(i))})}
-function write(p){
- const t=document.createElement('textarea');t.style.left=p[0]*view.z+view.x+'px';t.style.top=p[1]*view.z+view.y+'px';
- t.style.fontFamily=textStyle.fontFamily;t.style.fontSize=textStyle.f*view.z+'px';t.style.fontWeight=textStyle.bold?'bold':'normal';t.style.textDecoration=textStyle.underline?'underline':'none';
- $('stage').append(t);setTimeout(()=>t.focus());
- t.onblur=()=>{if(t.value.trim()){mark();const it={t:'text',x:p[0],y:p[1],s:t.value,c:color,...textStyle};P().items.push(it)}t.remove();done()}
+function applyEditorStyle(t){
+ t.style.fontFamily=textStyle.fontFamily;t.style.fontSize=textStyle.f*view.z+'px';
+ t.style.fontWeight=textStyle.bold?'bold':'normal';t.style.textDecoration=textStyle.underline?'underline':'none'
+}
+function finishTextEditor(t){
+ if(activeTextEditor!==t)return;
+ const original=t._inkItem,value=t.value.trim();
+ if(original){
+  const index=P().items.indexOf(original);
+  if(index>=0){mark();if(value){const updated={...original,s:value,...textStyle};P().items[index]=updated;sel=[updated]}else{P().items.splice(index,1);sel=[]}}
+ }else if(value){mark();const created={t:'text',x:t._inkX,y:t._inkY,s:value,c:color,...textStyle};P().items.push(created);sel=[created]}
+ activeTextEditor=null;t.remove();done();refreshTextControls()
+}
+function write(p,existing=null){
+ if(activeTextEditor)finishTextEditor(activeTextEditor);
+ if(existing){textStyle={fontFamily:existing.fontFamily||'system-ui',f:existing.f||24,bold:!!existing.bold,underline:!!existing.underline};sel=[existing];refreshTextControls()}
+ const t=document.createElement('textarea');t._inkItem=existing;t._inkX=existing?.x??p[0];t._inkY=existing?.y??p[1];
+ t.value=existing?.s||'';t.style.left=t._inkX*view.z+view.x+'px';t.style.top=t._inkY*view.z+view.y+'px';
+ applyEditorStyle(t);$('stage').append(t);activeTextEditor=t;setTimeout(()=>t.focus());
+ t.onblur=e=>{
+  if(e.relatedTarget?.closest?.('#textControls'))return;
+  setTimeout(()=>{if(activeTextEditor===t&&!$('textControls').contains(document.activeElement))finishTextEditor(t)},0)
+ }
 }
 live.addEventListener('wheel',e=>{e.preventDefault();if(e.ctrlKey||e.metaKey)zoom(Math.exp(-e.deltaY*.01),e.offsetX,e.offsetY);else{view.x-=e.deltaX;view.y-=e.deltaY;draw()}},{passive:false});
 function zoom(f,x=base.clientWidth/2,y=base.clientHeight/2){const z=Math.max(.2,Math.min(5,view.z*f)),k=z/view.z;view={x:x-(x-view.x)*k,y:y-(y-view.y)*k,z};draw()}
@@ -719,6 +744,7 @@ function refreshTextControls(){
 }
 function applyTextStyle(patch){
  textStyle={...textStyle,...patch};
+ if(activeTextEditor){applyEditorStyle(activeTextEditor);refreshTextControls();return}
  const targets=sel.filter(i=>i.t==='text');
  if(targets.length){mark();replace(i=>({...i,...patch}));done()}
  refreshTextControls()
