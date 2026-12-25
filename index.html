@@ -460,22 +460,36 @@ let armed=0;function delPage(){if(Date.now()-armed>3000){armed=Date.now();say('C
 
 // ---------- import ----------
 const read=(f,how)=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r[how](f)});
-async function addImage(f){const src=await read(f,'readAsDataURL'),i=img(src);await i.decode();const k=Math.min(1,900/i.width,700/i.height);
- mark();const it={t:'img',src,x:100,y:80,w:i.width*k,h:i.height*k};P().items.push(it);sel=[it];pick('select');done()}
+async function addImage(f,at=null){
+ if(!f||!f.type?.startsWith('image/'))throw new Error('Choose an image file');
+ const src=await read(f,'readAsDataURL'),i=img(src);await i.decode();
+ const k=Math.min(1,900/i.width,700/i.height),w=i.width*k,h=i.height*k;
+ const x=at?Math.max(0,Math.min(W-w,at[0]-w/2)):100;
+ const y=at?Math.max(0,Math.min(H-h,at[1]-h/2)):80;
+ mark();const it={t:'img',src,x,y,w,h};P().items.push(it);sel=[it];pick('select');done()
+}
 async function addPdf(f){
  if(typeof pdfjsLib==='undefined')throw new Error('PDF library unavailable');
  if(!canSave)throw new Error('Browser storage is required for large PDFs');
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  say('Reading PDF…');
+ const connectedFolder=folderBinding;
  const doc=await pdfjsLib.getDocument({data:await read(f,'readAsArrayBuffer')}).promise;
  const id=studyUid();
  await assetPut('pdf:'+id,f.slice(0,f.size,'application/pdf'));
  const count=doc.numPages;await doc.destroy();
  await persist();clearTimeout(timer);
  pages=Array.from({length:count},(_,n)=>({bg:'plain',items:[],pdf:{id,n:n+1}}));
- cur=0;sourceName=f.name.replace(/\.pdf$/i,'');boardId=id;folderBinding=null;undos=[];redos=[];sel=[];
+ cur=0;sourceName=f.name.replace(/\.pdf$/i,'');boardId=id;folderBinding=connectedFolder;undos=[];redos=[];sel=[];
+ if(folderBinding){
+  try{
+   folderBinding.stem=await availableFolderStem(folderBinding.handle,sourceName);
+   folderBinding.assetFile=null;folderBinding.assetSignature=null;
+   await storeBinding(folderBinding,id)
+  }catch(e){folderBinding=null;folderMessage('PDF loaded · Reconnect folder to enable saving there')}
+ }
  if(importFolderTarget){studyState.subjects[id]=importFolderTarget;await studyWrite()}
- go(0);done();folderMessage('Choose the folder containing '+f.name+' to enable folder backup');
+ go(0);done();if(folderBinding)folderMessage('Folder connected · '+folderBinding.handle.name+' · ⌘S exports the annotated PDF');else folderMessage('Choose the folder containing '+f.name+' to enable folder backup');
  say('PDF ready · Pages load as you open them');
 }
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -577,14 +591,18 @@ function flushFolderBackup(){
 async function exists(handle,name){
  try{await handle.getFileHandle(name);return true}catch(e){if(e.name==='NotFoundError')return false;throw e}
 }
+async function availableFolderStem(handle,name){
+ const root=name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').trim()||'inkboard';
+ let stem=root,n=2;
+ while(await exists(handle,stem+'-inkboard-backup.json')||await exists(handle,stem+'-annotated.pdf'))stem=root+'-'+n++;
+ return stem
+}
 async function chooseFolder(){
  if(!window.showDirectoryPicker){folderMessage('Folder access is unavailable in this browser. Use Chrome or Edge, or Export to Downloads.');return}
  try{
   const handle=await window.showDirectoryPicker({mode:'readwrite'});
   if(!await permission(handle,true)){folderMessage('Folder permission was not granted');return}
-  let stem=sourceName.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').trim()||'inkboard';
-  const root=stem;let n=2;
-  while(await exists(handle,stem+'-inkboard-backup.json')||await exists(handle,stem+'-annotated.pdf'))stem=root+'-'+n++;
+  const stem=await availableFolderStem(handle,sourceName);
   folderBinding={handle,stem};await storeBinding(folderBinding);queueFolderBackup();return folderBinding;
  }catch(e){if(e.name!=='AbortError')folderMessage('Could not connect folder · '+e.message)}
 }
@@ -688,14 +706,39 @@ add('Choose folder',chooseFolder);
 add('Reconnect folder',reconnectFolder);
 add('Export to folder',exportFolder);
 
-addEventListener('keydown',e=>{if(['TEXTAREA','INPUT','SELECT'].includes(e.target.tagName)||document.querySelector('dialog[open]'))return;const k=e.key.toLowerCase(),m=e.metaKey||e.ctrlKey;
+addEventListener('keydown',e=>{
+ const k=e.key.toLowerCase(),m=e.metaKey||e.ctrlKey;
+ if(m&&k==='s'&&!document.querySelector('dialog[open]')){
+  e.preventDefault();clearTimeout(timer);save();
+  if(pages.some(p=>p.pdf)){
+   if(folderBinding)exportFolder();
+   else exportAs('PDF').catch(err=>say('PDF export failed: '+err.message))
+  }else say('Saved in this browser');
+  return
+ }
+ if(['TEXTAREA','INPUT','SELECT'].includes(e.target.tagName)||document.querySelector('dialog[open]'))return;
  if(m&&k==='z'){e.preventDefault();e.shiftKey?step(redos,undos):step(undos,redos)}
  else if(m&&k==='d'){e.preventDefault();paste(sel)}
  else if(k==='backspace'||k==='delete')del();
  else if(!m){const t={p:'pen',h:'hi',e:'erase',v:'select',t:'text'}[k];if(t)pick(t)}});
 addEventListener('copy',e=>{if(e.target.tagName==='TEXTAREA'||!sel.length)return;clip=sel.slice();e.clipboardData.setData('text/plain','inkboard-items');e.preventDefault()});
-addEventListener('paste',e=>{if(e.target.tagName==='TEXTAREA')return;const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));
- if(e.clipboardData.getData('text')==='inkboard-items')paste(clip);else if(f)addImage(f)});
+addEventListener('paste',e=>{
+ if(['TEXTAREA','INPUT'].includes(e.target.tagName))return;
+ const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'))||
+  [...(e.clipboardData.items||[])].map(i=>i.getAsFile?.()).find(f=>f?.type.startsWith('image/'));
+ if(e.clipboardData.getData('text')==='inkboard-items')paste(clip);
+ else if(f){e.preventDefault();addImage(f).catch(err=>say('Could not paste image: '+err.message))}
+});
+const boardDrop=$('stage');
+boardDrop.addEventListener('dragover',e=>{
+ if([...e.dataTransfer.types].includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy'}
+});
+boardDrop.addEventListener('drop',e=>{
+ const f=[...e.dataTransfer.files].find(f=>f.type.startsWith('image/'));
+ if(!f)return;
+ e.preventDefault();e.stopPropagation();
+ addImage(f,pos(e)).catch(err=>say('Could not add image: '+err.message))
+});
 
 function updatePageControls(){
  $('pageLabel').textContent=(cur+1)+' / '+pages.length;
